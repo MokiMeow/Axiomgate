@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DependencyScanConfidenceSchema } from "../evidence/evidence.js";
 
 export const VerificationCheckStateSchema = z.enum([
   "PASS",
@@ -18,6 +19,7 @@ export const VerificationCheckSchema = z.strictObject({
   criterionIds: z.array(z.string().min(1)).min(1),
   required: z.boolean(),
   status: VerificationCheckStateSchema,
+  scanConfidence: DependencyScanConfidenceSchema.optional(),
   reason: z.string().min(1).optional(),
   evidenceIds: z.array(z.string().min(1)).optional(),
   findingIds: z.array(z.string().min(1)).optional(),
@@ -76,6 +78,7 @@ export const VerificationFindingSchema = z.strictObject({
   package: z.string().min(1).optional(),
   version: z.string().min(1).optional(),
   fixedVersion: z.string().min(1).optional(),
+  dependencyType: z.string().min(1).optional(),
   reachability: z.enum(["reachable", "likely_unused", "unknown"]).optional(),
 });
 

@@ -87,11 +87,14 @@ export function buildRemediationPlan(
   const effort = "medium" as const;
   const packageContext = finding.package === undefined
     ? ""
-    : `\nAffected dependency: ${finding.package}${finding.version === undefined ? "" : `@${finding.version}`}${finding.fixedVersion === undefined ? "" : `; reported fixed version: ${finding.fixedVersion}`}.`;
+    : `Affected dependency ${finding.package}${finding.version === undefined ? "" : `@${finding.version}`}.`;
   const prompt = [
     `Remediate only validated finding ${finding.id}.`,
     `Finding: ${finding.title}.`,
-    `Detail: ${finding.detail}.${packageContext}`,
+    `Detail: ${finding.detail}`,
+    packageContext,
+    finding.fixedVersion === undefined ? ""
+      : `The producer reported ${finding.fixedVersion} as a possible fixed version. Verify that it is available and applies to this advisory before using it.`,
     finding.advisory === undefined ? "" : `Advisory: ${finding.advisory}.`,
     "Make the smallest regression-safe local change that resolves this finding.",
     "Do not address unrelated findings, publish, deploy, or broaden the mission scope.",

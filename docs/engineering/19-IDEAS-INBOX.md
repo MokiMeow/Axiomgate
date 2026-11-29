@@ -168,3 +168,15 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
   [Node filesystem flags](https://nodejs.org/docs/latest-v24.x/api/fs.html#file-system-flags).
 - Concurrent CLI invocations can record different criteria in the same file.
 - Task H9 records the decision.
+
+## Interpret dependency evidence within its reported scope
+
+- Accepted on 2026-11-29 for the Evidence Gate.
+- PatchPilot can report a finding without a fixed version or return a limited
+  scan with a successful process exit. Preserve known findings and attach
+  interpreted coverage and outcome to current evidence.
+- Only a successful clean lockfile result passes. The published producer pin
+  and historical receipt reader stay compatible.
+- The workflow shows direct-only results as unknown and retains unfixed findings
+  for review. [OSV range semantics](https://ossf.github.io/osv-schema/#affectedrangesevents-fields).
+- Task H10 records the decision.

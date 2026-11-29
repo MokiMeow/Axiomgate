@@ -34,6 +34,13 @@ write leaves the last published decisions readable. If the command reports a
 retained `waivers.json.lock`, confirm the original writer has stopped before
 clearing the lock and retrying.
 
+PatchPilot evidence preserves the subprocess exit code, the interpreted
+result and the reported dependency coverage. A clean result passes when
+lockfile coverage is explicit. A clean direct-only or unscoped result stays
+unknown. Review findings even when the advisory provides no fixed version.
+Dependency relationships alone carry no reachability verdict.
+Displayed fixed versions come from the producer and remain unverified.
+
 The CLI built from this repository prints a SHA-256 digest when writing or
 verifying a receipt. Pass a digest obtained through a trusted channel to confirm
 the exact JSON or Markdown bytes, including whitespace. Receipt verification

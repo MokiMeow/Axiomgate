@@ -15,7 +15,7 @@ import {
   type Approval,
   type HookDecisionEvent,
 } from "../guard/index.js";
-import { EvidenceSchema, UNKNOWN_EVIDENCE_REVISION, type Evidence } from "./evidence.js";
+import { EvidenceSchema, isPatchPilotCommand, UNKNOWN_EVIDENCE_REVISION, type Evidence } from "./evidence.js";
 
 export const CriterionVerdictResultSchema = z.strictObject({
   criterionId: z.string().min(1),
@@ -104,10 +104,27 @@ function normalizedEvidenceTypes(evidence: Evidence): Set<string> {
   return types;
 }
 
+interface CriterionEvidenceOptions {
+  readonly allowLegacyUnscopedDependencyEvidence?: boolean;
+}
+
+function proofExitCode(evidence: Evidence, allowLegacy: boolean): number {
+  if (!isPatchPilotCommand(evidence.command)) return evidence.exitCode;
+  const scan = evidence.dependencyScan;
+  if (scan === undefined) return evidence.exitCode === 0 && !allowLegacy ? 127 : evidence.exitCode;
+  switch (scan.status) {
+    case "PASS": return scan.scanConfidence === "lockfile" && evidence.exitCode === 0 ? 0 : 127;
+    case "FAIL": return 1;
+    case "BLOCKED": return 124;
+    case "UNKNOWN": return 127;
+  }
+}
+
 export function computeCriterionVerdict(
   criterionInput: MissionContract["acceptanceCriteria"][number],
   evidenceInputs: readonly Evidence[],
   currentRevision: string,
+  options: CriterionEvidenceOptions = {},
 ): CriterionVerdictResult {
   const criterion = AcceptanceCriterionSchema.parse(criterionInput);
   if (currentRevision === UNKNOWN_EVIDENCE_REVISION) {
@@ -141,10 +158,9 @@ export function computeCriterionVerdict(
   const blockedTypes: string[] = [];
   const unknownTypes: string[] = [];
   for (const requiredType of criterion.evidenceTypes) {
-    const typed = attempts.filter((record) =>
-      normalizedEvidenceTypes(record).has(requiredType),
-    );
-    const successful = typed.find((record) => record.exitCode === 0);
+    const typed = attempts.filter((record) => normalizedEvidenceTypes(record).has(requiredType))
+      .map((record) => ({ record, code: proofExitCode(record, options.allowLegacyUnscopedDependencyEvidence === true) }));
+    const successful = typed.find(({ code }) => code === 0)?.record;
     if (successful !== undefined) {
       evidenceIds.push(successful.id);
       reasons.push(
@@ -153,13 +169,20 @@ export function computeCriterionVerdict(
     } else if (typed.length === 0) {
       missingEvidenceTypes.push(requiredType);
     } else {
-      evidenceIds.push(...typed.map((record) => record.id));
-      if (typed.some((record) => record.exitCode === 124)) {
+      evidenceIds.push(...typed.map(({ record }) => record.id));
+      if (typed.some(({ code }) => code === 124)) {
         blockedTypes.push(requiredType);
         reasons.push(`Evidence execution was blocked for ${requiredType}`);
-      } else if (typed.some((record) => record.exitCode === 127)) {
+      } else if (typed.some(({ code }) => code === 127)) {
         unknownTypes.push(requiredType);
-        reasons.push(`Evidence mechanism was unavailable for ${requiredType}`);
+        const scan = typed.find(({ code, record }) => code === 127 && isPatchPilotCommand(record.command))?.record;
+        if (scan?.dependencyScan?.scanConfidence === "direct_manifest_only") {
+          reasons.push(`PatchPilot covered only direct manifest dependencies for ${requiredType}`);
+        } else if (scan !== undefined) {
+          reasons.push(`PatchPilot did not establish a successful lockfile result for ${requiredType}`);
+        } else {
+          reasons.push(`Evidence mechanism was unavailable for ${requiredType}`);
+        }
       } else {
         failedTypes.push(requiredType);
         reasons.push(`Fresh evidence failed for ${requiredType}`);
@@ -232,7 +255,7 @@ export function assemblePermissionQuads(
       (record) =>
         record.missionId === mission.id &&
         record.freshForCommit === currentRevision &&
-        record.exitCode === 0 &&
+        proofExitCode(record, false) === 0 &&
         Date.parse(record.capturedAt) >= Date.parse(hook.ts),
     );
     const reasons: string[] = [];
@@ -253,7 +276,7 @@ export function assemblePermissionQuads(
   });
 }
 
-export interface CompletionGateOptions {
+export interface CompletionGateOptions extends CriterionEvidenceOptions {
   readonly waivers?: readonly Waiver[];
   readonly permissionQuads?: readonly PermissionQuad[];
   readonly allowLegacyUnboundWaivers?: boolean;
@@ -276,7 +299,7 @@ export function completionGate(
   );
   const criteria = mission.acceptanceCriteria.map((criterion) => {
     const waiver = applicableWaivers.find((candidate) => candidate.criterionId === criterion.id);
-    const result = computeCriterionVerdict(criterion, evidence, currentRevision);
+    const result = computeCriterionVerdict(criterion, evidence, currentRevision, options);
     if (waiver !== undefined) return CriterionGateResultSchema.parse({ ...result, verdict: "WAIVED", waiver });
     if (currentRevision !== UNKNOWN_EVIDENCE_REVISION && result.verdict !== "PASS" &&
         waivers.some((candidate) => candidate.criterionId === criterion.id)) {

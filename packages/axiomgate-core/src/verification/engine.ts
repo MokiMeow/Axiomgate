@@ -11,6 +11,8 @@ import {
   UNKNOWN_EVIDENCE_REVISION,
   redactSensitiveText,
   redactSensitiveValue,
+  type DependencyScanConfidence,
+  type DependencyScanEvidence,
   type Evidence,
 } from "../evidence/index.js";
 import {
@@ -83,6 +85,7 @@ interface CheckOutcome {
   readonly reason: string;
   readonly results: readonly CommandResult[];
   readonly findings: readonly VerificationFinding[];
+  readonly dependencyScan?: DependencyScanEvidence;
 }
 
 export interface VerifyMissionOptions {
@@ -149,6 +152,16 @@ function executeNativeCheck(
   };
 }
 
+function patchPilotOutcome(
+  status: DependencyScanEvidence["status"],
+  result: CommandResult,
+  reason: string,
+  scanConfidence: DependencyScanConfidence = "unknown",
+  findings: readonly VerificationFinding[] = [],
+): CheckOutcome {
+  return { status, reason, results: [result], findings, dependencyScan: { status, scanConfidence } };
+}
+
 function executePatchPilotCheck(
   check: VerificationCheck,
   workspace: string,
@@ -159,14 +172,14 @@ function executePatchPilotCheck(
     timeoutMs: SCAN_TIMEOUT_MS,
   });
   if (result.status === "UNAVAILABLE") {
-    return { status: "UNKNOWN", reason: result.stderr || "PatchPilot is unavailable", results: [result], findings: [] };
+    return patchPilotOutcome("UNKNOWN", result, result.stderr || "PatchPilot is unavailable");
   }
   if (result.status === "TIMED_OUT") {
-    return { status: "BLOCKED", reason: "PatchPilot scan timed out", results: [result], findings: [] };
+    return patchPilotOutcome("BLOCKED", result, "PatchPilot scan timed out");
   }
   const parsed = parsePatchPilotOutput(result.stdout);
   if (parsed.status === "UNKNOWN") {
-    return { status: "UNKNOWN", reason: parsed.reason, results: [result], findings: [] };
+    return patchPilotOutcome("UNKNOWN", result, parsed.reason);
   }
   const findings = parsed.findings.map((finding) =>
     VerificationFindingSchema.parse({
@@ -180,26 +193,35 @@ function executePatchPilotCheck(
       checkId: check.id,
       criterionIds: check.criterionIds,
       title: `${finding.package}@${finding.version}: ${finding.advisory}`,
-      detail: `${finding.severity} ${finding.ecosystem} dependency finding; ${finding.reachabilityNote}`,
+      detail: [
+        `${finding.severity} ${finding.ecosystem} dependency finding.`,
+        finding.reachabilityNote,
+        finding.fixedVersion === undefined ? "" : `Producer-reported fixed version ${finding.fixedVersion} is unverified.`,
+      ].filter(Boolean).join(" "),
       severity: finding.severity,
       status: "validated",
       advisory: finding.advisory,
       ecosystem: finding.ecosystem,
       package: finding.package,
       version: finding.version,
-      fixedVersion: finding.fixedVersion,
+      ...(finding.fixedVersion === undefined ? {} : { fixedVersion: finding.fixedVersion }),
+      dependencyType: finding.dependencyType,
       reachability: finding.reachability,
     }),
   );
-  return {
-    status: findings.length > 0 ? "FAIL" : "PASS",
-    reason:
-      findings.length > 0
-        ? `PatchPilot ${parsed.scanner} reported ${findings.length} finding${findings.length === 1 ? "" : "s"}`
-        : `PatchPilot ${parsed.scanner} reported no findings`,
-    results: [result],
-    findings,
-  };
+  const confidence = parsed.scanConfidence;
+  const coverage = confidence === "lockfile" ? "lockfile coverage"
+    : confidence === "direct_manifest_only" ? "direct manifest dependencies only" : "unreported coverage";
+  if (findings.length > 0) {
+    return patchPilotOutcome("FAIL", result,
+      `PatchPilot ${parsed.scanner} reported ${findings.length} finding${findings.length === 1 ? "" : "s"} with ${coverage}`,
+      confidence, findings);
+  }
+  if (confidence !== "lockfile" || result.status !== "SUCCESS" || result.exitCode !== 0) {
+    return patchPilotOutcome("UNKNOWN", result,
+      `PatchPilot ${parsed.scanner} did not establish a successful clean lockfile scan (${coverage})`, confidence);
+  }
+  return patchPilotOutcome("PASS", result, `PatchPilot ${parsed.scanner} reported no findings with ${coverage}`, confidence);
 }
 
 function executeSecretCheck(
@@ -270,6 +292,7 @@ function evidenceForResult(
   commit: string,
   capturedAt: string,
   outputRef: string,
+  dependencyScan?: DependencyScanEvidence,
 ): Evidence {
   const output = outputText(result);
   return EvidenceSchema.parse({
@@ -279,6 +302,7 @@ function evidenceForResult(
     source: "command",
     command: commandText(result),
     exitCode: result.exitCode,
+    ...(dependencyScan === undefined ? {} : { dependencyScan }),
     outputHash: sha256(output),
     outputRef,
     capturedAt,
@@ -405,6 +429,7 @@ export function verifyMission(
           evidenceRevision,
           (options.now ?? (() => new Date()))().toISOString(),
           relative(workspace, absoluteOutputPath).replaceAll("\\", "/"),
+          outcome.dependencyScan,
         );
         evidence.push(item);
         checkEvidence.push(item);
@@ -417,6 +442,7 @@ export function verifyMission(
     const completed = {
       ...check,
       status: outcome.status,
+      ...(outcome.dependencyScan === undefined ? {} : { scanConfidence: outcome.dependencyScan.scanConfidence }),
       reason: safeReason,
       ...(checkEvidence.length > 0 ? { evidenceIds: checkEvidence.map((item) => item.id) } : {}),
       ...(safeFindings.length > 0 ? { findingIds: safeFindings.map((item) => item.id) } : {}),

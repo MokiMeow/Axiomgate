@@ -50,6 +50,15 @@ and mission contract hash. The live gate uses it only for that scope. Rerun
 acceptable. Offline verification accepts historical unbound waivers without
 a revision claim. Keep the trusted file digest as part of the archive.
 
+The pinned PatchPilot integration accepts published output and current
+findings that omit a fixed version. A finding with an observed import has a
+reachability signal. A transitive dependency relationship by itself leaves
+reachability unknown. The gate records actual scanner exit codes alongside its
+coverage and interpreted outcome. Known findings remain visible on incomplete
+scans. Clean output needs explicit lockfile coverage to count as passing.
+Rerun old unscoped PatchPilot checks before using them in a live mission. An
+earlier standalone receipt preserves the meaning of its own saved records.
+
 ## Human Review Map
 
 Prioritize human attention using:

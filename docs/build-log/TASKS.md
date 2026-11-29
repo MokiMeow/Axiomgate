@@ -122,6 +122,12 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   independently launched installed commands retained both decisions.
   [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
 
+- [x] H10 Preserve PatchPilot findings and dependency coverage in mission
+  evidence. Verify direct-only, malformed and full lockfile results through
+  status and receipt checks. Node 24 passed 397 tests with one optional
+  live skip. The cold package and documentation gates passed.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
 - [x] H4 Verify receipt evidence and criterion identity, action and approval
   references, and permission totals through the offline verifier.
   On Node 24, 379 tests passed with one optional live skip. The freshly

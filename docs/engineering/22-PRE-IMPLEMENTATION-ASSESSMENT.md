@@ -2,6 +2,27 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H10. Preserve dependency scan scope in mission proof
+
+The existing pinned PatchPilot command is the dependency check boundary. The
+consumer dropped findings when their fixed version was null, inferred lack of
+use from transitive dependency status, and discarded coverage. It also recorded
+a raw subprocess exit code of zero as passing evidence when the interpreted
+scan outcome was unknown.
+
+Accept reported findings without a fix and preserve unknown reachability and
+coverage. Record the interpreted outcome beside the raw exit code. Only an
+explicit lockfile scan with successful execution and no findings establishes
+clean PatchPilot evidence. Known findings remain available on incomplete scans.
+Keep the pinned producer, scanner permissions and local mechanism unchanged.
+Rerun unscoped historical PatchPilot evidence for live proof. Historical
+standalone verification continues to read its original records.
+
+Test the real captured published output shape, current JSON output and the
+mission completion gate for incomplete and invalid outputs.
+[OSV affected range semantics](https://ossf.github.io/osv-schema/#affectedrangesevents-fields),
+[GitHub transitive dependency relationships](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph).
+
 ## H9. Serialize local waiver publication
 
 The waiver file is a shared local decision record. Independent commands can

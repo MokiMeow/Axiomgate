@@ -210,9 +210,21 @@ describe("Build Receipt projection", () => {
 
       const first = generateReceipt(workspace, created.contract.id, options);
       expect(generateReceipt(workspace, created.contract.id, options)).toEqual(first);
-      expect(first.outcome).toBe("COMPLETE");
+      expect(first.outcome).toBe("INCOMPLETE");
+      expect(first.evidenceRecords.find(({ record }) => record.id === "ev_scan")?.record).toMatchObject({
+        exitCode: 0, dependencyScan: { status: "UNKNOWN", scanConfidence: "unknown" },
+      });
+      expect(verifyBuildReceipt(first).valid).toBe(true);
       expect(first.findings).toEqual([]);
       expect(JSON.stringify(first)).not.toContain("model said this is fine");
+
+      appendFileSync(join(created.missionDir, "events.jsonl"), `${JSON.stringify({
+        ...stored[1], id: "ev_scan_rerun", capturedAt: "2026-07-15T18:01:00.000Z",
+        dependencyScan: { status: "PASS", scanConfidence: "lockfile" },
+      })}\n`, "utf8");
+      const rerun = generateReceipt(workspace, created.contract.id, options);
+      expect(rerun.outcome).toBe("COMPLETE");
+      expect(verifyBuildReceipt(rerun).valid).toBe(true);
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }
@@ -241,6 +253,32 @@ describe("Build Receipt projection", () => {
 });
 
 describe("evidence chain and offline receipt verification", () => {
+  it("reads historical receipts whose successful scan predated coverage signals", () => {
+    const mission = contract();
+    mission.acceptanceCriteria[0]!.evidenceTypes = ["dependency_scan"];
+    mission.hash = hashContract(mission);
+    const legacy = { ...evidence(), command: "npx patchpilot-cli@0.1.3 scan . --json" };
+    const historical = receipt([legacy], mission, { allowLegacyUnscopedDependencyEvidence: true });
+    expect(historical.outcome).toBe("COMPLETE");
+    expect(verifyBuildReceipt(historical).valid).toBe(true);
+  });
+
+  it("rejects a current receipt claiming clean dependency proof from direct-only coverage", () => {
+    const mission = contract();
+    mission.acceptanceCriteria[0]!.evidenceTypes = ["dependency_scan"];
+    mission.hash = hashContract(mission);
+    const record = {
+      ...evidence(), command: "npx patchpilot-cli@0.1.3 scan . --json",
+      dependencyScan: { status: "PASS", scanConfidence: "direct_manifest_only" } as const,
+    };
+    const current = receipt([record], mission);
+    expect(current.outcome).toBe("INCOMPLETE");
+    expect(verifyBuildReceipt(current).valid).toBe(true);
+    current.criteria[0]!.verdict = "PASS";
+    current.outcome = "COMPLETE";
+    expect(verifyBuildReceipt(current).valid).toBe(false);
+  });
+
   it("rejects a passing receipt when a later attempt of the same check failed", () => {
     const rerun = { ...evidence(), id: "ev_failed_rerun", exitCode: 1, capturedAt: "2026-07-15T18:03:00.000Z" };
     const receiptWithRerun = receipt([evidence(), rerun]);

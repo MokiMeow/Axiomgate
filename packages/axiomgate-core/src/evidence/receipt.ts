@@ -240,6 +240,7 @@ export function verifyBuildReceipt(input: unknown): ReceiptVerificationResult {
     {
       waivers: receipt.waivers,
       allowLegacyUnboundWaivers: true,
+      allowLegacyUnscopedDependencyEvidence: true,
       permissionQuads: receipt.actions.map((action) => action.permissionQuad),
     },
   );

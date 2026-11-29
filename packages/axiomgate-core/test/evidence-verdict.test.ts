@@ -310,7 +310,10 @@ describe("loadMissionStatus", () => {
       );
       const records = [
         evidence({ id: "ev_test", missionId: "msn_status", criterionId: "c_test" }),
-        evidence({ id: "ev_scan", missionId: "msn_status", criterionId: "c_scan", command: "npx patchpilot scan ." }),
+        evidence({
+          id: "ev_scan", missionId: "msn_status", criterionId: "c_scan", command: "npx patchpilot scan .",
+          dependencyScan: { status: "PASS", scanConfidence: "lockfile" },
+        }),
         evidence({ id: "ev_secret", missionId: "msn_status", criterionId: "c_secret", command: "builtin-secret-scan --diff" }),
       ];
       for (const record of records) {

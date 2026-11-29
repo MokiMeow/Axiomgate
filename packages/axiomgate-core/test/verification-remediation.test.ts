@@ -44,6 +44,7 @@ describe("remediation planning", () => {
     });
     expect(plan.prompt).toContain("finding_lodash");
     expect(plan.prompt).toContain("lodash@4.17.11");
+    expect(plan.prompt).toContain("reported 4.17.21 as a possible fixed version");
     expect(plan.prompt).toContain("Do not address unrelated findings");
     expect(plan.prompt).not.toContain("production deploy");
   });

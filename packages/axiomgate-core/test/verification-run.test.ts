@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createMission,
+  loadMissionStatus,
   missionDirectory,
   UNKNOWN_EVIDENCE_REVISION,
   verifyMission,
@@ -50,6 +51,60 @@ function verificationIdentity(capturedAt: string): IdentityReport {
 }
 
 describe("verifyMission", () => {
+  it.each([
+    { name: "direct-only clean output", coverage: "direct_manifest_only", exitCode: 0, hasFinding: false, expected: "UNKNOWN" },
+    { name: "legacy clean output", coverage: undefined, exitCode: 0, hasFinding: false, expected: "UNKNOWN" },
+    { name: "lockfile clean output", coverage: "lockfile", exitCode: 0, hasFinding: false, expected: "PASS" },
+    { name: "failed process with clean lockfile JSON", coverage: "lockfile", exitCode: 1, hasFinding: false, expected: "UNKNOWN" },
+    { name: "direct-only output with an unfixed finding", coverage: "direct_manifest_only", exitCode: 0, hasFinding: true, expected: "FAIL" },
+  ])("records real process codes and the interpreted verdict for $name", ({ coverage, exitCode, hasFinding, expected }) => {
+    const workspace = mkdtempSync(join(tmpdir(), "axiomgate-dependency-gate-"));
+    const id = "msn_dependency_gate";
+    const currentRevision = "fixture-lockfile-revision";
+    const hookConfigOptions = { cliEntryPath: join(workspace, "cli.js"), nodePath: process.execPath };
+    const resolveIdentity = () => verificationIdentity("2026-07-16T01:00:00.000Z");
+    try {
+      createMission(workspace, {
+        objective: "Verify dependency coverage",
+        criteria: ["inventory", "scope", "release"].map((id) => ({
+          id, statement: `${id} dependency checks pass`, evidenceTypes: ["dependency_scan"],
+        })),
+      }, { id, hookConfigOptions, resolveIdentity });
+      const findings = hasFinding ? [{
+        package: "fixture-package", ecosystem: "npm", currentVersion: "1.0.0", fixedVersion: null,
+        severity: "high", advisory: "fixture-advisory", dependencyType: "direct",
+        reachability: "not_imported", reachabilityNote: "No literal import observed",
+      }] : [];
+      const raw = JSON.stringify({
+        target: "fixture", scanner: coverage === "lockfile" ? "osv-scanner" : "osv-api", scanConfidence: coverage,
+        count: findings.length, findings,
+      });
+      const runner: CommandRunner = (command, args) => ({
+        command, args, status: command === "npx" && exitCode !== 0 ? "FAILED" : "SUCCESS",
+        exitCode: command === "npx" ? exitCode : 0,
+        stdout: command === "npx" ? raw : "", stderr: "", durationMs: 1,
+      });
+      const result = verifyMission(workspace, id, {
+        hookConfigOptions, resolveIdentity, runner, currentCommit: () => currentRevision,
+      });
+      expect(result.run.overall).toBe(expected);
+      expect(result.run.checks).toMatchObject([{ status: expected, scanConfidence: coverage ?? "unknown" }]);
+      expect(result.evidence).toHaveLength(3);
+      for (const evidence of result.evidence) {
+        expect(evidence).toMatchObject({ exitCode, dependencyScan: { status: expected, scanConfidence: coverage ?? "unknown" } });
+      }
+      const status = loadMissionStatus(workspace, id, { currentRevision });
+      expect(status.gate.outcome).toBe(expected === "PASS" ? "COMPLETE" : "INCOMPLETE");
+      expect(status.gate.criteria.map(({ verdict }) => verdict)).toEqual([expected, expected, expected]);
+      if (hasFinding) {
+        expect(result.run.findings).toMatchObject([{ package: "fixture-package", dependencyType: "direct", reachability: "unknown" }]);
+        expect(result.run.findings[0]).not.toHaveProperty("fixedVersion");
+      }
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
   it("does not credit the baseline regression suite as lockout proof", () => {
     const workspace = mkdtempSync(join(tmpdir(), "axiomgate-verify-fanout-"));
     try {
@@ -236,6 +291,9 @@ describe("verifyMission", () => {
       ).toMatchObject({
         status: "UNKNOWN",
         reason: "PatchPilot output is not valid JSON",
+      });
+      expect(result.evidence.find((record) => record.command.startsWith("npx "))).toMatchObject({
+        exitCode: 0, dependencyScan: { status: "UNKNOWN", scanConfidence: "unknown" },
       });
       expect(result.run.events.at(-1)).toMatchObject({
         type: "verification.completed",
