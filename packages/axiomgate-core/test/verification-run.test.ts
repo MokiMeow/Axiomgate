@@ -188,6 +188,54 @@ describe("verifyMission", () => {
     }
   });
 
+  it("treats missing or changed latest captured output as unknown and preserves offline history", () => {
+    const workspace = mkdtempSync(join(tmpdir(), "axiomgate-output-integrity-"));
+    const id = "msn_output_integrity";
+    const currentRevision = "fixture-revision";
+    const hookConfigOptions = { cliEntryPath: join(workspace, "cli.js"), nodePath: process.execPath };
+    const resolveIdentity = () => verificationIdentity("2026-01-01T00:00:00.000Z");
+    const runner: CommandRunner = (command, args) => ({
+      command, args, status: "SUCCESS", exitCode: 0,
+      stdout: "the actual captured fixture output\n", stderr: "", durationMs: 1,
+    });
+    try {
+      writeFileSync(join(workspace, "package.json"), '{"scripts":{"test":"node --test"}}', "utf8");
+      createMission(workspace, {
+        objective: "Confirm the captured test output",
+        criteria: [
+          { id: "suite", statement: "Test suite passes", evidenceTypes: ["test"] },
+          { id: "regression", statement: "Regression tests pass", evidenceTypes: ["regression_test"] },
+          { id: "runtime", statement: "Runtime tests pass", evidenceTypes: ["test"] },
+        ],
+      }, { id, hookConfigOptions, resolveIdentity });
+      const run = (runId: string, date: string) => verifyMission(workspace, id, {
+        hookConfigOptions, resolveIdentity, runner, currentCommit: () => currentRevision,
+        checkKinds: ["target.test"], runId, now: () => new Date(date),
+      });
+      const status = () => loadMissionStatus(workspace, id, { currentRevision });
+      expect(run("first_fixture_run", "2026-01-01T00:00:00.000Z").run.overall).toBe("PASS");
+      const earlier = generateReceipt(workspace, id, { currentRevision, runner });
+      expect(earlier.outcome).toBe("COMPLETE");
+
+      const latest = run("second_fixture_run", "2026-01-01T00:01:00.000Z");
+      expect(status().gate.outcome).toBe("COMPLETE");
+      const outputPath = join(workspace, latest.evidence[0]!.outputRef);
+      writeFileSync(outputPath, "locally edited fixture log\n", "utf8");
+      expect(status().gate.criteria.map(({ verdict }) => verdict)).toEqual(["UNKNOWN", "UNKNOWN", "UNKNOWN"]);
+      expect(status().gate.blockingReasons.join(" ")).toMatch(/command output.*digest/iu);
+
+      rmSync(outputPath);
+      expect(status().gate.criteria.map(({ verdict }) => verdict)).toEqual(["UNKNOWN", "UNKNOWN", "UNKNOWN"]);
+      expect(status().gate.blockingReasons.join(" ")).toMatch(/command output.*missing/iu);
+      const incomplete = generateReceipt(workspace, id, { currentRevision, runner });
+      expect(incomplete.outcome).toBe("INCOMPLETE");
+      expect(verifyBuildReceipt(incomplete).valid).toBe(true);
+      expect(verifyBuildReceipt(earlier).valid).toBe(true);
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
   it("does not credit the baseline regression suite as lockout proof", () => {
     const workspace = mkdtempSync(join(tmpdir(), "axiomgate-verify-fanout-"));
     try {

@@ -570,3 +570,21 @@ credentials, external actions or extra packages are required.
 
 [in-toto predicate types](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md),
 [Gitleaks command and exit code documentation](https://github.com/gitleaks/gitleaks#usage).
+
+### H14 Verify local command output for live proof
+
+The verification engine records a digest beside each captured command log.
+Live mission status can currently credit the command after its log disappears
+or its bytes change. Check only command log references under the current
+mission's verification directory. Validate the path and file identity before
+reading bytes. Keep an unavailable latest result in the evidence table with
+an unknown verdict and a reason, so it still supersedes the earlier attempt.
+
+A previously issued receipt remains independently verifiable as a
+historical record. New receipts record the current artifact check outcome.
+Use ordinary local command fixtures, and confirm both behaviors with the
+fresh package. This adds no provider, network, or process permissions.
+
+[SLSA artifact provenance](https://slsa.dev/spec/v1.2/build-provenance),
+[in-toto content digests](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md),
+[Node filesystem metadata checks](https://nodejs.org/docs/latest-v24.x/api/fs.html#fslstatsyncpath-options).

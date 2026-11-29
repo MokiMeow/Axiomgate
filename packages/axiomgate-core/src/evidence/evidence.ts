@@ -22,6 +22,7 @@ export const EvidenceSchema = z.strictObject({
   exitCode: z.number().int(),
   checkKind: z.literal("secret.scan").optional(),
   dependencyScan: DependencyScanEvidenceSchema.optional(),
+  outputIntegrity: z.enum(["MISSING", "MISMATCH", "UNAVAILABLE"]).optional(),
   outputHash: Sha256Schema,
   outputRef: z.string().min(1),
   capturedAt: IsoDateTimeSchema,

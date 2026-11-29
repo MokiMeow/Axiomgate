@@ -55,6 +55,11 @@ The live proof table excludes older discovery-only records. Previously
 exported receipts retain offline verification under their historical evidence
 rules.
 
+Live proof checks the recorded digest of the current mission's captured command
+logs. A missing, changed or unreadable latest log yields `UNKNOWN` until the
+original bytes are recovered or verification runs again. Saved receipts verify
+their recorded evidence chain independently of later workspace changes.
+
 With workspace dependencies installed, run this offline demo from the AxiomGate
 root. It drives the mission verifier with local producer fixtures for the
 known-finding, direct-only, legacy, failed-process and clean-lockfile cases.

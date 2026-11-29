@@ -127,6 +127,7 @@ interface CriterionEvidenceOptions {
 }
 
 function proofExitCode(evidence: Evidence, allowLegacy: boolean): number {
+  if (evidence.outputIntegrity !== undefined) return 127;
   if (!isDependencyScan(evidence)) return evidence.exitCode;
   const scan = evidence.dependencyScan;
   if (scan === undefined) return evidence.exitCode === 0 && !allowLegacy ? 127 : evidence.exitCode;
@@ -198,8 +199,15 @@ export function computeCriterionVerdict(
         reasons.push(`Evidence execution was blocked for ${requiredType}`);
       } else if (typed.some(({ code }) => code === 127)) {
         unknownTypes.push(requiredType);
+        const outputIntegrity = typed.find(({ record }) => record.outputIntegrity !== undefined)?.record.outputIntegrity;
         const scan = typed.find(({ code, record }) => code === 127 && isDependencyScan(record))?.record;
-        if (scan?.dependencyScan?.scanConfidence === "direct_manifest_only") {
+        if (outputIntegrity === "MISSING") {
+          reasons.push(`Captured command output is missing for ${requiredType}`);
+        } else if (outputIntegrity === "MISMATCH") {
+          reasons.push(`Captured command output digest changed for ${requiredType}`);
+        } else if (outputIntegrity === "UNAVAILABLE") {
+          reasons.push(`Captured command output could not be verified for ${requiredType}`);
+        } else if (scan?.dependencyScan?.scanConfidence === "direct_manifest_only") {
           reasons.push(`PatchPilot covered only direct manifest dependencies for ${requiredType}`);
         } else if (scan !== undefined) {
           reasons.push(`PatchPilot did not establish a successful lockfile result for ${requiredType}`);

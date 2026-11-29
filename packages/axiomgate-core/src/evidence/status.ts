@@ -10,6 +10,7 @@ import {
 } from "../guard/index.js";
 import type { MissionContract } from "../mission/index.js";
 import { missionDirectory } from "../runtime/mission-files.js";
+import { checkCapturedOutputs } from "./captured-output.js";
 import { EvidenceSchema, isPatchPilotCommand, type Evidence } from "./evidence.js";
 import {
   assemblePermissionQuads,
@@ -105,7 +106,7 @@ export function loadMissionStatus(
   // Keep the raw store and archived receipts intact. In live status and newly
   // generated receipts, explicitly record the unknown outcome of an old scan
   // that exited successfully without establishing lockfile coverage.
-  const evidence = readStoredEvidence(missionDir).filter(
+  const scopedEvidence = readStoredEvidence(missionDir).filter(
     (record) => record.source !== "command" || record.command !== "gitleaks version",
   ).map((record): Evidence => {
     if (record.checkKind === "secret.scan") return record;
@@ -119,6 +120,7 @@ export function loadMissionStatus(
     }
     return record;
   });
+  const evidence = checkCapturedOutputs(projectPath, missionId, options.currentRevision, scopedEvidence);
   const approvals = readApprovalRecords(missionDir);
   const quads = assemblePermissionQuads(
     loaded.snapshot.contract,

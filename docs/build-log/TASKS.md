@@ -74,6 +74,7 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
 ## Post-event hardening
 
 - [x] H13 Keep dependency and secret evidence scoped to their checks.
+- [x] H14 Verify exact local command output for live mission proof.
 
 - [x] H12 Preserve exact receipt exports across repeated CLI invocations.
   Node 24 gates passed 398 tests with one optional live skip. The installed
