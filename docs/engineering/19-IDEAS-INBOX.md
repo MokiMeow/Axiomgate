@@ -118,3 +118,15 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
   contradictions between their verdict and latest attempts may need regeneration.
 - Demo effect: mission status shows when a retry invalidates earlier proof.
 - Decision reference: task H5.
+
+## Accepted: Commit approval records atomically
+
+- Date: 2026-11-29.
+- Problem: a partial direct write can make an approval unreadable.
+- Proposed behavior: stage and flush the next record before replacing the
+  canonical file under the existing process-exclusive lock.
+- Product layer: Environment Guard.
+- Complexity and risk: same local schema and lock semantics. Short Windows
+  sharing conflicts receive a bounded retry.
+- Demo effect: the prior record survives a failed replacement.
+- Decision reference: task H6.

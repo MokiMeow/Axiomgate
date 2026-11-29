@@ -2,6 +2,26 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H6. Commit approval records atomically
+
+**Date:** 2026-11-29
+**Verdict:** Feasible within the canonical approval store.
+
+- The Environment Guard persists single-use approvals used by the CLI, local
+  dashboard, Telegram relay and hook. These records feed the Evidence Gate
+  after mission compilation, runway planning, governed execution and
+  verification through the existing PatchPilot adapter.
+- The review branch at `d3baa17` uses process-exclusive lock files, but
+  approval writes currently truncate and rewrite their canonical JSON path.
+  Replacement can prevent readers from observing partial approvals.
+- Use same-directory temporary files, flush them before replacement and keep
+  the existing per-record lock. Retry short Windows sharing conflicts.
+  [Microsoft file replacement](https://learn.microsoft.com/en-us/windows/win32/fileio/moving-and-replacing-files)
+  documents the sharing constraint.
+- Test failed replacement and simultaneous consumption by two local processes.
+  No schema migration or provider setup is needed. Lock recovery after a
+  process stops abruptly remains an operator concern.
+
 ## H5. Use the latest evidence attempt for each check
 
 **Date:** 2026-11-29

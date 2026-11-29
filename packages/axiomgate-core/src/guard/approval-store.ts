@@ -1,10 +1,13 @@
+import { randomUUID } from "node:crypto";
 import {
   closeSync,
   existsSync,
+  fsyncSync,
   mkdirSync,
   openSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -22,6 +25,7 @@ import {
 
 const DEFAULT_APPROVAL_TTL_MS = 15 * 60 * 1_000;
 const REQUEST_ID_PATTERN = /^act_[A-Za-z0-9_-]+$/u;
+const renameDelay = new Int32Array(new SharedArrayBuffer(4));
 
 export const ApprovalRequestRecordSchema = z.strictObject({
   request: ActionRequestSchema,
@@ -93,11 +97,36 @@ function writeRecord(
   requestId: string,
   record: ApprovalRequestRecord,
 ): void {
-  writeFileSync(
-    recordPath(missionDir, requestId),
-    `${JSON.stringify(ApprovalRequestRecordSchema.parse(record), null, 2)}\n`,
-    "utf8",
-  );
+  const destination = recordPath(missionDir, requestId);
+  const temporary = `${destination}.${randomUUID()}.tmp`;
+  const contents = `${JSON.stringify(ApprovalRequestRecordSchema.parse(record), null, 2)}\n`;
+  let created = false;
+  try {
+    const fd = openSync(temporary, "wx", 0o600);
+    created = true;
+    try {
+      writeFileSync(fd, contents, "utf8");
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    for (let delay = 4; ; delay *= 2) {
+      try {
+        renameSync(temporary, destination);
+        return;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (process.platform !== "win32" || delay > 32 ||
+            (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY")) throw error;
+        Atomics.wait(renameDelay, 0, 0, delay);
+      }
+    }
+  } catch (error) {
+    if (created) {
+      try { rmSync(temporary, { force: true }); } catch { /* Preserve the replacement error. */ }
+    }
+    throw error;
+  }
 }
 
 function withRecordLock<T>(
@@ -110,7 +139,7 @@ function withRecordLock<T>(
   const lockPath = join(approvalsDirectory(missionDir), `${requestId}.lock`);
   let descriptor: number | undefined;
   try {
-    descriptor = openSync(lockPath, "wx");
+    descriptor = openSync(lockPath, "wx", 0o600);
     return operation();
   } finally {
     if (descriptor !== undefined) {
@@ -159,16 +188,14 @@ export function createApprovalRequest(
   reasons: readonly string[],
   options: CreateApprovalOptions = {},
 ): ApprovalRequestRecord {
-  assertRequestId(request.id);
-  mkdirSync(approvalsDirectory(missionDir), { recursive: true });
   const path = recordPath(missionDir, request.id);
   const now = (options.now ?? (() => new Date()))();
   const ttlMs = options.ttlMs ?? DEFAULT_APPROVAL_TTL_MS;
   if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
     throw new Error("approval TTL must be positive");
   }
-  if (existsSync(path)) {
-    return withRecordLock(missionDir, request.id, () => {
+  return withRecordLock(missionDir, request.id, () => {
+    if (existsSync(path)) {
       const existing = readRecord(missionDir, request.id);
       const active = Date.parse(existing.expiresAt) > now.getTime();
       const isReusable =
@@ -181,26 +208,11 @@ export function createApprovalRequest(
         return existing;
       }
 
-      const renewed = pendingRecord(request, reasons, now, ttlMs, options);
-      writeRecord(missionDir, request.id, renewed);
-      return renewed;
-    });
-  }
-
-  const record = pendingRecord(request, reasons, now, ttlMs, options);
-
-  try {
-    writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
-      encoding: "utf8",
-      flag: "wx",
-    });
-    return record;
-  } catch (error) {
-    if (existsSync(path)) {
-      return readRecord(missionDir, request.id);
     }
-    throw error;
-  }
+    const record = pendingRecord(request, reasons, now, ttlMs, options);
+    writeRecord(missionDir, request.id, record);
+    return record;
+  });
 }
 
 export function listPending(

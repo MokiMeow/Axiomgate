@@ -46,4 +46,8 @@ node apps/cli/dist/index.js receipt compare before.json after.md --json
 
 Telegram approval callbacks default to allowlisted private chats. Group use requires both an allowlisted chat and an explicit `TELEGRAM_USER_ID` actor allowlist.
 
+Approval creation and updates publish a complete local record under its lock.
+If an approval process stops abruptly, a retained lock can block further
+changes to that approval. Review the local state before clearing a stale lock.
+
 Repository and full documentation: [github.com/mokimeow/axiomgate](https://github.com/mokimeow/axiomgate)

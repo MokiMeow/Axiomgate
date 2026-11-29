@@ -96,6 +96,11 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   passed the existing sample receipt and comparison checks.
   [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
 
+- [x] H6 Commit approval records atomically under the existing lock. Verify
+  preservation after a failed replacement and that exactly one process can
+  consume an approval.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
 - [x] H4 Verify receipt evidence and criterion identity, action and approval
   references, and permission totals through the offline verifier.
   On Node 24, 379 tests passed with one optional live skip. The freshly
