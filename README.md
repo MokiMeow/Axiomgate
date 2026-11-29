@@ -96,6 +96,8 @@ objective
 
 The verification boundary invokes the published `patchpilot-cli@0.1.3` unchanged, then combines its dependency findings with the target repository’s native test/build commands and secret scan. PatchPilot source is not copied or represented as Build Week work.
 
+Try the [offline dependency evidence demo](docs/design/07-VERIFICATION-ENGINE.md#dependency-scan-evidence) to see how the mission gate handles incomplete scan coverage and findings without fixes.
+
 ## Repository map
 
 This table is the one-hop entry point for reviewers, AI analysis, and contributors.

@@ -38,6 +38,24 @@ Build Week checks implemented by the verification planner and engine:
 
 Unsupported required evidence types produce an `UNKNOWN` check and prevent an overall pass.
 
+### Dependency scan evidence
+
+An empty dependency report satisfies the check only when the producer declares
+lockfile coverage and exits successfully. An empty direct-manifest scan or an
+older report with unspecified coverage leaves the check `UNKNOWN`. A finding
+without an available fix still fails the check. Suggested fix versions come
+from the producer and require independent verification. A dependency's position
+in the graph cannot establish whether the application executes its code.
+Receipts retain the process exit code and the interpreted scan scope.
+
+With workspace dependencies installed, run this offline demo from the AxiomGate
+root. It drives the mission verifier with local producer fixtures for the
+known-finding, direct-only, legacy, failed-process and clean-lockfile cases.
+
+```text
+pnpm exec vitest run packages/axiomgate-core/test/verification-run.test.ts -t "records real process codes"
+```
+
 Stretch (only after the core mission passes end to end): one scripted Playwright browser check on the demo fixture app.
 
 Deferred beyond Build Week: general browser/e2e orchestration, console/network capture, API contract tests, migration tests, configuration review, maintainability/entropy analysis.
