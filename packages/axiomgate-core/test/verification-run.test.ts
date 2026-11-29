@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -17,6 +18,7 @@ import {
   remediateMission,
   reviewMission,
   UNKNOWN_EVIDENCE_REVISION,
+  verifyBuildReceipt,
   verifyMission,
   type CommandRunner,
   type IdentityReport,
@@ -70,7 +72,8 @@ describe("verifyMission", () => {
       createMission(workspace, {
         objective: "Verify dependency coverage",
         criteria: ["inventory", "scope", "release"].map((id) => ({
-          id, statement: `${id} dependency checks pass`, evidenceTypes: ["dependency_scan"],
+          id, statement: `${id} dependency checks pass`,
+          evidenceTypes: id === "inventory" ? ["security_scan", "secret_scan"] : ["dependency_scan"],
         })),
       }, { id, hookConfigOptions, resolveIdentity });
       const findings = hasFinding ? [{
@@ -93,9 +96,12 @@ describe("verifyMission", () => {
         hookConfigOptions, resolveIdentity, runner, currentCommit: () => currentRevision,
       });
       expect(result.run.overall).toBe(expected);
-      expect(result.run.checks).toMatchObject([{ status: expected, scanConfidence: coverage ?? "unknown" }]);
-      expect(result.evidence).toHaveLength(3);
-      for (const evidence of result.evidence) {
+      expect(result.run.checks).toMatchObject([
+        { kind: "dependency.scan", status: expected, scanConfidence: coverage ?? "unknown" },
+        { kind: "secret.scan", status: "PASS" },
+      ]);
+      expect(result.evidence).toHaveLength(4);
+      for (const evidence of result.evidence.filter((item) => item.dependencyScan)) {
         expect(evidence).toMatchObject({ exitCode, dependencyScan: { status: expected, scanConfidence: coverage ?? "unknown" } });
       }
       const status = loadMissionStatus(workspace, id, { currentRevision });
@@ -135,6 +141,48 @@ describe("verifyMission", () => {
           },
         })).rejects.toThrow("Fixture stopped before execution");
       }
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("uses the actual secret scan and excludes an old discovery event from live proof", () => {
+    const workspace = mkdtempSync(join(tmpdir(), "axiomgate-secret-proof-"));
+    const id = "msn_secret_scope";
+    const currentRevision = "fixture-revision";
+    const hookConfigOptions = { cliEntryPath: join(workspace, "cli.js"), nodePath: process.execPath };
+    const resolveIdentity = () => verificationIdentity("2026-07-16T01:00:00.000Z");
+    try {
+      createMission(workspace, {
+        objective: "Observe the actual secret scan",
+        criteria: [
+          { id: "secret", statement: "Secret scan passes", evidenceTypes: ["secret_scan"] },
+          { id: "config", statement: "Configuration passes the secret scan", evidenceTypes: ["secret_scan"] },
+          { id: "docs", statement: "Documentation passes the secret scan", evidenceTypes: ["secret_scan"] },
+        ],
+      }, { id, hookConfigOptions, resolveIdentity });
+      const runner: CommandRunner = (command, args) => {
+        const failed = command === "gitleaks" && args[0] === "detect";
+        return { command, args, status: failed ? "FAILED" : "SUCCESS",
+          exitCode: failed ? 1 : 0, stdout: "", stderr: "", durationMs: 1 };
+      };
+      const result = verifyMission(workspace, id, {
+        hookConfigOptions, resolveIdentity, runner, currentCommit: () => currentRevision,
+      });
+      expect(result.run.overall).toBe("FAIL");
+      expect(result.evidence.map((evidence) => evidence.criterionId)).toEqual(["secret", "config", "docs"]);
+      for (const evidence of result.evidence) {
+        expect(evidence).toMatchObject({ command: expect.stringMatching(/^gitleaks detect /), exitCode: 1, checkKind: "secret.scan" });
+      }
+      const oldProbe = { ...result.evidence[0]!, checkKind: undefined, id: "ev_old_probe", command: "gitleaks version", exitCode: 0 };
+      appendFileSync(join(missionDirectory(workspace, id), "events.jsonl"), `${JSON.stringify(oldProbe)}\n`, "utf8");
+
+      const status = loadMissionStatus(workspace, id, { currentRevision });
+      expect(status.gate.criteria[0]?.verdict).toBe("FAIL");
+      expect(status.evidence).toEqual(result.evidence);
+      const receipt = generateReceipt(workspace, id, { currentRevision, runner });
+      expect(receipt.outcome).toBe("INCOMPLETE");
+      expect(verifyBuildReceipt(receipt).valid).toBe(true);
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }

@@ -105,11 +105,20 @@ export function loadMissionStatus(
   // Keep the raw store and archived receipts intact. In live status and newly
   // generated receipts, explicitly record the unknown outcome of an old scan
   // that exited successfully without establishing lockfile coverage.
-  const evidence = readStoredEvidence(missionDir).map((record): Evidence =>
-    record.dependencyScan === undefined && record.exitCode === 0 && isPatchPilotCommand(record.command)
-      ? { ...record, dependencyScan: { status: "UNKNOWN", scanConfidence: "unknown" } }
-      : record,
-  );
+  const evidence = readStoredEvidence(missionDir).filter(
+    (record) => record.source !== "command" || record.command !== "gitleaks version",
+  ).map((record): Evidence => {
+    if (record.checkKind === "secret.scan") return record;
+    if (record.source === "command" &&
+        (record.command.startsWith("gitleaks detect ") || record.command === "builtin-secret-scan --diff")) {
+      return { ...record, checkKind: "secret.scan" };
+    }
+    if (record.dependencyScan === undefined && record.exitCode === 0 &&
+        isPatchPilotCommand(record.command)) {
+      return { ...record, dependencyScan: { status: "UNKNOWN", scanConfidence: "unknown" } };
+    }
+    return record;
+  });
   const approvals = readApprovalRecords(missionDir);
   const quads = assemblePermissionQuads(
     loaded.snapshot.contract,

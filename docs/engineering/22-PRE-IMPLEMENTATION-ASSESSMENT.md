@@ -553,3 +553,20 @@ receipt-format change. A local commit revert preserves existing archives.
 
 [OCI digest-based content references](https://github.com/opencontainers/image-spec/blob/v1.1.1/descriptor.md),
 [Node filesystem publication primitives](https://nodejs.org/docs/latest-v24.x/api/fs.html#fsrenamesyncoldpath-newpath).
+
+### H13 Keep dependency and secret checks scoped
+
+A combined criterion can currently credit a successful secret check to
+generic security evidence even when its dependency check failed. The
+secret checker also records the availability probe as proof, allowing a
+successful version command to cover a failing scan.
+
+Tag actual secret check results with their scope, including recognized
+historical scan commands when loading live proof. Omit version-only probes
+from the live proof table. Keep the event history
+and old offline receipts readable. Use local fixture commands for all
+producer outcomes and the packed CLI gates for distribution. No providers,
+credentials, external actions or extra packages are required.
+
+[in-toto predicate types](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md),
+[Gitleaks command and exit code documentation](https://github.com/gitleaks/gitleaks#usage).

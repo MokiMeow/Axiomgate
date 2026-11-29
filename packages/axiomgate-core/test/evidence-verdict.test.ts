@@ -120,6 +120,17 @@ describe("computeCriterionVerdict", () => {
       .toMatchObject({ verdict: "UNVERIFIED" });
   });
 
+  it("requires dependency proof even when only the scoped secret check ran", () => {
+    const combined = { ...criterion, evidenceTypes: ["security_scan", "secret_scan"] };
+    const secret = evidence({ command: "node local-scanner.mjs", checkKind: "secret.scan" });
+    expect(computeCriterionVerdict(combined, [secret], "WORKTREE:abc123")).toMatchObject({
+      verdict: "UNVERIFIED", missingEvidenceTypes: ["security_scan"],
+    });
+    expect(computeCriterionVerdict({ ...criterion, evidenceTypes: ["secret_scan"] }, [
+      { ...secret, source: "api", command: "gitleaks detect --source ." },
+    ], "WORKTREE:abc123")).toMatchObject({ verdict: "UNVERIFIED" });
+  });
+
   it("uses the later record for timestamp ties and keeps independent check commands", () => {
     const blocked = evidence({ id: "ev_blocked", exitCode: 124 });
     expect(computeCriterionVerdict(criterion, [evidence(), blocked], "WORKTREE:abc123"))

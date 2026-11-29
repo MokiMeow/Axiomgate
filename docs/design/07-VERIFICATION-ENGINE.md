@@ -47,6 +47,13 @@ without an available fix still fails the check. Suggested fix versions come
 from the producer and require independent verification. A dependency's position
 in the graph cannot establish whether the application executes its code.
 Receipts retain the process exit code and the interpreted scan scope.
+When a criterion asks for both security and secret evidence, its typed
+dependency result satisfies the security requirement and the actual
+secret scan satisfies the secret requirement. Version discovery is a
+tool availability diagnostic.
+The live proof table excludes older discovery-only records. Previously
+exported receipts retain offline verification under their historical evidence
+rules.
 
 With workspace dependencies installed, run this offline demo from the AxiomGate
 root. It drives the mission verifier with local producer fixtures for the

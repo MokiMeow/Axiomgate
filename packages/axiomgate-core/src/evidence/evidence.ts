@@ -20,6 +20,7 @@ export const EvidenceSchema = z.strictObject({
   source: z.enum(["command", "api", "hook"]),
   command: z.string().min(1),
   exitCode: z.number().int(),
+  checkKind: z.literal("secret.scan").optional(),
   dependencyScan: DependencyScanEvidenceSchema.optional(),
   outputHash: Sha256Schema,
   outputRef: z.string().min(1),

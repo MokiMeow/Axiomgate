@@ -198,3 +198,10 @@ an archive entry keyed by the SHA-256 of each exported document. This keeps
 older receipts available for offline verification and comparison without
 operator copies. Use the local staged writer and retain existing file formats.
 Task H12 records the decision to proceed.
+
+## Apply typed check scopes to combined security criteria
+
+Combined dependency and secret requirements can share a criterion. A
+successful secret check must leave the typed dependency verdict intact.
+Tool discovery should remain a diagnostic. Scope the gate and preserve
+historical unsigned receipt verification. Task H13 records the change.

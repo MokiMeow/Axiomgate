@@ -307,6 +307,28 @@ describe("evidence chain and offline receipt verification", () => {
     expect(verifyBuildReceipt(current).valid).toBe(false);
   });
 
+  it("preserves offline verification of historical secret discovery records", () => {
+    const mission = contract();
+    mission.acceptanceCriteria[0]!.evidenceTypes = ["secret_scan"];
+    mission.hash = hashContract(mission);
+    const historical = receipt([{ ...evidence(), command: "gitleaks version" }], mission);
+    expect(historical.outcome).toBe("COMPLETE");
+    expect(verifyBuildReceipt(historical).valid).toBe(true);
+  });
+
+  it("retains offline interpretation of older receipts before secret scope was recorded", () => {
+    const mission = contract();
+    mission.acceptanceCriteria[0]!.evidenceTypes = ["security_scan", "secret_scan"];
+    mission.hash = hashContract(mission);
+    const earlier = receipt([
+      { ...evidence(), command: "npx patchpilot-cli@0.1.3 scan . --json",
+        dependencyScan: { status: "UNKNOWN", scanConfidence: "direct_manifest_only" } },
+      { ...evidence("ev_legacy_gitleaks"), command: "gitleaks detect --source ." },
+    ], mission);
+    expect(earlier.outcome).toBe("COMPLETE");
+    expect(verifyBuildReceipt(earlier).valid).toBe(true);
+  });
+
   it("rejects a passing receipt when a later attempt of the same check failed", () => {
     const rerun = { ...evidence(), id: "ev_failed_rerun", exitCode: 1, capturedAt: "2026-07-15T18:03:00.000Z" };
     const receiptWithRerun = receipt([evidence(), rerun]);

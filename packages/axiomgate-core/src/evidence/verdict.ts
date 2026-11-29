@@ -80,7 +80,8 @@ function isTypedDependencyScan(evidence: Evidence): boolean {
 }
 
 function isDependencyScan(evidence: Evidence): boolean {
-  return isTypedDependencyScan(evidence) || isPatchPilotCommand(evidence.command);
+  return evidence.checkKind !== "secret.scan" &&
+    (isTypedDependencyScan(evidence) || isPatchPilotCommand(evidence.command));
 }
 
 function normalizedEvidenceTypes(evidence: Evidence): Set<string> {
@@ -88,6 +89,10 @@ function normalizedEvidenceTypes(evidence: Evidence): Set<string> {
   const types = new Set<string>(["command"]);
   if (evidence.source === "hook") types.add("hook_decision");
   if (evidence.source === "api") types.add("api_response");
+  if (evidence.checkKind === "secret.scan") {
+    if (evidence.source === "command") types.add("secret_scan");
+    return types;
+  }
   if (isTypedDependencyScan(evidence)) {
     types.add("security_scan");
     types.add("dependency_scan");

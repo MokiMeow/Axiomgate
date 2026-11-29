@@ -249,7 +249,7 @@ function executeSecretCheck(
           : scan.status === "FAILED"
             ? "gitleaks reported potential secrets"
             : `gitleaks completed with ${scan.status}`,
-      results: [version, scan],
+      results: [scan],
       findings: [],
     };
   }
@@ -293,7 +293,7 @@ function evidenceForResult(
   commit: string,
   capturedAt: string,
   outputRef: string,
-  dependencyScan?: DependencyScanEvidence,
+  checkMetadata: Pick<Evidence, "checkKind" | "dependencyScan">,
 ): Evidence {
   const output = outputText(result);
   return EvidenceSchema.parse({
@@ -303,7 +303,7 @@ function evidenceForResult(
     source: "command",
     command: commandText(result),
     exitCode: result.exitCode,
-    ...(dependencyScan === undefined ? {} : { dependencyScan }),
+    ...checkMetadata,
     outputHash: sha256(output),
     outputRef,
     capturedAt,
@@ -433,7 +433,10 @@ export function verifyMission(
           evidenceRevision,
           (options.now ?? (() => new Date()))().toISOString(),
           relative(workspace, absoluteOutputPath).replaceAll("\\", "/"),
-          outcome.dependencyScan,
+          {
+            ...(outcome.dependencyScan === undefined ? {} : { dependencyScan: outcome.dependencyScan }),
+            ...(check.kind === "secret.scan" ? { checkKind: "secret.scan" } : {}),
+          },
         );
         evidence.push(item);
         checkEvidence.push(item);
