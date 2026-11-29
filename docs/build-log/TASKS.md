@@ -89,3 +89,12 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   skip. The fresh tarball accepted the matching digest and returned exit 1 for
   a mismatch. [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
   [packed CLI check](../../scripts/verify-packed.mjs).
+
+- [x] H3 Compare two offline-verified Build Receipts. Reject unrelated pairs and
+  report changes to outcomes, criterion definitions, verdicts, waivers and
+  evidence citations. Expose a readable table and JSON.
+  Windows verification passed on Node 26 with 377 tests and one optional live
+  skip. The fresh tarball compared an incomplete receipt with a complete one,
+  then rejected malformed and invalid-evidence candidates with exit 1.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
+  [packed CLI check](../../scripts/verify-packed.mjs).

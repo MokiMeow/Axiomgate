@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 
 import {
   approve as approveRequest,
+  compareReceiptFiles,
   createTelegramClient,
   createMission,
   codexNativeStatus,
@@ -200,7 +201,7 @@ function printUsage(): void {
   console.log("Runway: axiomgate runway status [--project <path>]");
   console.log("Telegram: axiomgate telegram watch [--project <path>] | axiomgate telegram test [--project <path>]");
   console.log(
-    "Usage: axiomgate doctor | axiomgate telegram watch|test [--project <path>] | axiomgate replay all | axiomgate verify-enforcement [--offline] | axiomgate runway set [--plan <name>] [--resets-available <count>] [--reset-expires <date>] [--project <path>] | axiomgate mission create --objective <text> [--boundary <level>] [--project <path>] [--criteria <file.json>] | axiomgate mission update <id> [--project <path>] | axiomgate mission run <id> [--prompt <text>] [--model <model>] [--effort <level>] [--timeout-ms <ms>] [--project <path>] | axiomgate mission resume <id> [--prompt <text>] [--timeout-ms <ms>] [--project <path>] | axiomgate mission review <id> [--model <model>] [--effort <level>] [--timeout-ms <ms>] [--project <path>] | axiomgate mission verify <id> [--project <path>] | axiomgate mission remediate <id> --finding <id> [--timeout-ms <ms>] [--project <path>] | axiomgate mission status <id> [--project <path>] | axiomgate mission waive <id> --criterion <id> --reason <text> --risk <text> [--project <path>] | axiomgate mission receipt <id> [--format json|md] [--project <path>] | axiomgate receipt verify <file> [--sha256 <digest>] | axiomgate hook --mission <directory> | axiomgate approvals list [--mission <directory>] | axiomgate approve <id> [--mission <directory>] | axiomgate deny <id> [--mission <directory>]",
+    "Usage: axiomgate doctor | axiomgate telegram watch|test [--project <path>] | axiomgate replay all | axiomgate verify-enforcement [--offline] | axiomgate runway set [--plan <name>] [--resets-available <count>] [--reset-expires <date>] [--project <path>] | axiomgate mission create --objective <text> [--boundary <level>] [--project <path>] [--criteria <file.json>] | axiomgate mission update <id> [--project <path>] | axiomgate mission run <id> [--prompt <text>] [--model <model>] [--effort <level>] [--timeout-ms <ms>] [--project <path>] | axiomgate mission resume <id> [--prompt <text>] [--timeout-ms <ms>] [--project <path>] | axiomgate mission review <id> [--model <model>] [--effort <level>] [--timeout-ms <ms>] [--project <path>] | axiomgate mission verify <id> [--project <path>] | axiomgate mission remediate <id> --finding <id> [--timeout-ms <ms>] [--project <path>] | axiomgate mission status <id> [--project <path>] | axiomgate mission waive <id> --criterion <id> --reason <text> --risk <text> [--project <path>] | axiomgate mission receipt <id> [--format json|md] [--project <path>] | axiomgate receipt verify <file> [--sha256 <digest>] | axiomgate receipt compare <baseline> <candidate> [--json] | axiomgate hook --mission <directory> | axiomgate approvals list [--mission <directory>] | axiomgate approve <id> [--mission <directory>] | axiomgate deny <id> [--mission <directory>]",
   );
 }
 
@@ -748,6 +749,32 @@ function runReceiptVerify(args: readonly string[]): void {
   }
 }
 
+function runReceiptCompare(args: readonly string[]): void {
+  const [baseline, candidate, flag] = args;
+  if (baseline === undefined || candidate === undefined ||
+      (args.length !== 2 && (args.length !== 3 || flag !== "--json"))) {
+    throw new Error("Usage: axiomgate receipt compare <baseline> <candidate> [--json]");
+  }
+  const result = compareReceiptFiles(baseline, candidate);
+  if (flag === "--json") {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  printCommandHeader("receipt compare", result.missionId);
+  console.log(ui.rows([
+    { key: "Baseline", value: `${result.baseline.outcome} · ${result.baseline.revision}` },
+    { key: "Candidate", value: `${result.candidate.outcome} · ${result.candidate.revision}` },
+    { key: "Contract changed", value: result.baseline.contractHash === result.candidate.contractHash ? "No" : "Yes" },
+    { key: "Evidence chain changed", value: result.baseline.evidenceChainHead === result.candidate.evidenceChainHead ? "No" : "Yes" },
+    { key: "Changed criteria", value: String(result.changedCriteria.length) },
+  ]));
+  if (result.changedCriteria.length > 0) {
+    console.log(ui.table(["Criterion", "Before", "After", "Changed"], result.changedCriteria.map((criterion) => [
+      criterion.id, criterion.before?.verdict ?? "-", criterion.after?.verdict ?? "-", criterion.changes.join(", "),
+    ])));
+  }
+}
+
 function zEffort(value: string): ReasoningEffort {
   const parsed = ReasoningEffortSchema.safeParse(value);
   if (parsed.success) return parsed.data;
@@ -864,6 +891,13 @@ if (hasHelpFlag(process.argv.slice(2))) {
     runReceiptVerify(process.argv.slice(4));
   } catch (error) {
     console.error(ui.callout("failure", "RECEIPT VERIFICATION FAILED", [errorMessage(error)]));
+    process.exitCode = 1;
+  }
+} else if (command === "receipt" && process.argv[3] === "compare") {
+  try {
+    runReceiptCompare(process.argv.slice(4));
+  } catch (error) {
+    console.error(ui.callout("failure", "RECEIPT COMPARISON FAILED", [errorMessage(error)]));
     process.exitCode = 1;
   }
 } else if (command === "hook") {

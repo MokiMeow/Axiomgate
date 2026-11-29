@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildEvidenceChain,
+  compareReceiptFiles,
   completionGate,
   createBuildReceipt,
   createMission,
@@ -85,8 +86,11 @@ function evidence(id = "ev_test"): Evidence {
   };
 }
 
-function receipt(records: Evidence[] = [evidence()]): BuildReceipt {
-  const mission = contract();
+function receipt(
+  records: Evidence[] = [evidence()],
+  mission = contract(),
+  options?: Parameters<typeof completionGate>[3],
+): BuildReceipt {
   return createBuildReceipt({
     contract: mission,
     repo: {
@@ -109,7 +113,7 @@ function receipt(records: Evidence[] = [evidence()]): BuildReceipt {
       sourceLabels: { actual: "observed" },
     },
     actions: [],
-    gate: completionGate(mission, records, REVISION),
+    gate: completionGate(mission, records, REVISION, options),
     findings: [],
     evidence: records,
     limitations: [],
@@ -218,6 +222,49 @@ describe("Build Receipt projection", () => {
 });
 
 describe("evidence chain and offline receipt verification", () => {
+  it("compares verified JSON and Markdown receipts from the same mission", () => {
+    const directory = mkdtempSync(join(tmpdir(), "axiomgate-receipt-compare-"));
+    const baseline = join(directory, "baseline.json");
+    const candidate = join(directory, "candidate.md");
+    try {
+      writeFileSync(baseline, JSON.stringify(receipt([])), "utf8");
+      writeFileSync(candidate, renderReceiptMarkdown(receipt()), "utf8");
+      expect(compareReceiptFiles(baseline, candidate)).toMatchObject({
+        baseline: { outcome: "INCOMPLETE" },
+        candidate: { outcome: "COMPLETE" },
+        changedCriteria: [{
+          id: "criterion_test", changes: ["verdict", "evidence"],
+          before: { verdict: "UNVERIFIED", evidence: [] },
+          after: { verdict: "PASS", evidence: [{ id: "ev_test" }] },
+        }],
+      });
+      expect(compareReceiptFiles(candidate, candidate).changedCriteria).toEqual([]);
+      const revisedContract = contract();
+      revisedContract.acceptanceCriteria[0]!.statement = "Integration tests pass";
+      revisedContract.hash = hashContract(revisedContract);
+      const waiver = {
+        criterionId: "criterion_test",
+        reason: "Fixture waiver",
+        approver: "reviewer",
+        riskAccepted: "Integration coverage deferred",
+        ts: "2026-07-15T18:00:00.000Z",
+      };
+      writeFileSync(candidate, renderReceiptMarkdown(receipt([], revisedContract, { waivers: [waiver] })), "utf8");
+      expect(compareReceiptFiles(baseline, candidate).changedCriteria).toMatchObject([{
+        changes: ["definition", "verdict", "waiver"],
+        after: { definition: { statement: "Integration tests pass" }, verdict: "WAIVED", waivers: [waiver] },
+      }]);
+      const differentRepo = receipt();
+      differentRepo.repo.remote = "https://example.invalid/unrelated.git";
+      writeFileSync(baseline, JSON.stringify(differentRepo), "utf8");
+      expect(() => compareReceiptFiles(baseline, candidate)).toThrow("same mission and repository");
+      differentRepo.contractHash = HASH_B;
+      writeFileSync(baseline, JSON.stringify(differentRepo), "utf8");
+      expect(() => compareReceiptFiles(baseline, candidate)).toThrow("Baseline receipt failed verification");
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
   it("compares the exact receipt bytes to an independently supplied digest", () => {
     const directory = mkdtempSync(join(tmpdir(), "axiomgate-receipt-digest-"));
     const path = join(directory, "receipt.md");

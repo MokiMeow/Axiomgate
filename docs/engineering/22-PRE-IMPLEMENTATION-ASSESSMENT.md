@@ -2,6 +2,17 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H3. Compare Build Receipts offline
+
+**Date:** 2026-11-29
+**Verdict:** Feasible within the Evidence Gate.
+
+- AxiomGate compiles a mission, plans Runway capacity, checks authority with Environment Guard, runs Codex, verifies results, and gates completion on evidence. The Verification Engine calls the published PatchPilot CLI. The Evidence Gate and its local receipts are implemented post-Build Week baseline work.
+- The clean review branch at `c6f581c` has a TypeScript CLI and core, a local dashboard, file-backed mission state, and a verified receipt loader. The previous local run passed 376 tests with one optional live skip. Current checks are pending.
+- Before-and-after summaries help reviewers understand changes without comparing Markdown manually. [Terraform JSON output](https://developer.hashicorp.com/terraform/internals/json-format) distinguishes prior and subsequent state and exposes changes for tooling. AxiomGate can reuse offline verification and derive the comparison from each contract and its criterion citations.
+- Add an offline comparator and a `receipt compare` command with human and JSON output. Reject mismatched missions or recorded repository remotes. Summarize outcomes and criterion definitions, waivers and cited evidence before and after. Preserve the receipt schema and existing commands. Verify changed, stable and incompatible pairs in the core and packed CLI. Reverting the change removes the command with no stored-state migration.
+- Use local Git, Node, Vitest, and the existing package harness. They need workspace access only and use synthetic fixtures. No live mission, publication, browser, credential or external write is needed.
+
 ## H2. Exact receipt file verification
 
 **Date:** 2026-11-29

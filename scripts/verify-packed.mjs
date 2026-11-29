@@ -184,6 +184,36 @@ try {
   assert(validReceipt.stdout.includes("PASS") && validReceipt.stdout.includes("RECEIPT INTEGRITY"), "valid receipt did not pass");
   printResult("installed receipt verify (intact)", validReceipt);
 
+  const baselineReceipt = join(installDirectory, "receipt-baseline.json");
+  const baseline = JSON.parse(readFileSync(copiedReceipt, "utf8"));
+  baseline.evidenceRecords = [];
+  baseline.evidenceChainHead = `sha256:${"0".repeat(64)}`;
+  baseline.outcome = "INCOMPLETE";
+  baseline.criteria = baseline.criteria.map(({ id }) => ({ id, verdict: "UNVERIFIED", evidenceIds: [], evidenceHashes: [] }));
+  writeFileSync(baselineReceipt, JSON.stringify(baseline), "utf8");
+  const comparedReceipt = requireSuccess(
+    "receipt comparison",
+    runCommand(shim, ["receipt", "compare", baselineReceipt, copiedReceipt, "--json"], {
+      cwd: installDirectory,
+      env: environment,
+      timeoutMs: 30_000,
+    }),
+  );
+  const comparison = JSON.parse(comparedReceipt.stdout);
+  assert(comparison.baseline.outcome === "INCOMPLETE" && comparison.candidate.outcome === "COMPLETE", "comparison omitted outcome changes");
+  assert(comparison.changedCriteria[0]?.after?.verdict === "PASS", "comparison omitted criterion proof");
+  printResult("installed receipt compare", comparedReceipt);
+
+  const malformedReceipt = join(installDirectory, "receipt-malformed.json");
+  writeFileSync(malformedReceipt, "{", "utf8");
+  const malformedComparison = runCommand(shim, ["receipt", "compare", baselineReceipt, malformedReceipt, "--json"], {
+    cwd: installDirectory,
+    env: environment,
+    timeoutMs: 30_000,
+  });
+  assert(malformedComparison.exitCode === 1 && malformedComparison.stdout.trim() === "" && malformedComparison.stderr.includes("Candidate receipt could not be read or parsed"), "comparison accepted or misreported a malformed receipt");
+  printResult("installed receipt compare (malformed candidate)", malformedComparison);
+
   const receiptDigest = createHash("sha256").update(readFileSync(copiedReceipt)).digest("hex");
   const pinnedReceipt = requireSuccess(
     "receipt verification with expected digest",
@@ -219,6 +249,13 @@ try {
   assert(invalidReceipt.status === "FAILED" && invalidReceipt.exitCode !== 0, "tampered receipt unexpectedly succeeded");
   assert(`${invalidReceipt.stdout}\n${invalidReceipt.stderr}`.includes("FAIL"), "tampered receipt did not report FAIL");
   printResult("installed receipt verify (tampered)", invalidReceipt);
+  const invalidComparison = runCommand(shim, ["receipt", "compare", copiedReceipt, tamperedReceipt], {
+    cwd: installDirectory,
+    env: environment,
+    timeoutMs: 30_000,
+  });
+  assert(invalidComparison.exitCode === 1 && invalidComparison.stderr.includes("Candidate receipt failed verification"), "comparison accepted an invalid receipt");
+  printResult("installed receipt compare (invalid evidence)", invalidComparison);
 
   const mcpInput = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "publish-proof", version: "1" } } },

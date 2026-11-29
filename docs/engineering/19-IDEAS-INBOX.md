@@ -78,3 +78,17 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
   Trusted digest distribution remains the reviewer's responsibility.
 - Demo effect: optional credential-free check of the existing sample receipt.
 - Decision reference: task H2.
+
+## Accepted: Compare Build Receipts offline
+
+- Date: 2026-11-29.
+- Problem: reviewers must compare mission receipts manually to find changed proof.
+- Proposed behavior: compare verified receipts for one mission and report changes
+  to outcomes, criterion definitions, verdicts, waivers and citations.
+- Product layer: Evidence Gate.
+- Evidence: the existing verifier already recomputes both sets of criterion
+  verdicts. [Terraform JSON output](https://developer.hashicorp.com/terraform/internals/json-format)
+  shows a structured before-and-after projection.
+- Complexity and risk: one offline command with no new dependency or write path.
+- Demo effect: inspect how evidence moves a criterion from unknown to passing.
+- Decision reference: task H3.

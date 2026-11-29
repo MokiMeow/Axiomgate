@@ -25,6 +25,20 @@ still checks the embedded contract, evidence chain, and completion verdict.
 node apps/cli/dist/index.js receipt verify ./evidence/<mission-id>-receipt.json --sha256 <64-hex-digit-digest>
 ```
 
+Compare two JSON or Markdown receipts for the same mission and recorded
+repository remote. Both receipts must pass offline verification. The command
+shows changes to outcomes, revisions and criterion proof. Use `--json` for the
+before-and-after definitions, verdicts, waivers and exact evidence citations.
+
+Offline verification checks receipt consistency against the claims in each
+file. The comparison uses the mission and repository labels recorded in those
+files. Verify any independently supplied trusted SHA-256 before relying on a
+receipt from another party.
+
+```sh
+node apps/cli/dist/index.js receipt compare before.json after.md --json
+```
+
 Telegram approval callbacks default to allowlisted private chats. Group use requires both an allowlisted chat and an explicit `TELEGRAM_USER_ID` actor allowlist.
 
 Repository and full documentation: [github.com/mokimeow/axiomgate](https://github.com/mokimeow/axiomgate)
