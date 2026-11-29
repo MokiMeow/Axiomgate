@@ -27,12 +27,11 @@ npx -y axiomgate@0.1.3 replay all
 
 `replay all` needs no Codex login or cloud credentials. It executes three deterministic regressions through production logic: wrong-target ownership denial, exact-command approval binding, and missing-evidence completion blocking.
 
-From a clean clone, the same path is also available from source:
+From a clean clone, the same path is available with Node.js 24 and pnpm 10.33.0:
 
 ```powershell
 git clone https://github.com/mokimeow/axiomgate.git
 Set-Location axiomgate
-corepack enable
 pnpm install --frozen-lockfile
 pnpm build
 node apps/cli/dist/index.js replay all
