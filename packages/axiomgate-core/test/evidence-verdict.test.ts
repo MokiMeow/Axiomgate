@@ -99,6 +99,27 @@ describe("computeCriterionVerdict", () => {
       .toMatchObject({ verdict: "PASS", evidenceIds: ["ev_recovered"] });
   });
 
+  it("uses the latest typed dependency scan across launcher names", () => {
+    const scanCriterion = { ...criterion, evidenceTypes: ["dependency_scan"] };
+    const passed = evidence({
+      command: "npx patchpilot-cli@0.1.3 scan . --json",
+      dependencyScan: { status: "PASS", scanConfidence: "lockfile" },
+    });
+    const partial = evidence({
+      id: "ev_partial", command: "node local-dependency-runner.mjs",
+      capturedAt: "2026-07-15T18:10:00.000Z",
+      dependencyScan: { status: "UNKNOWN", scanConfidence: "direct_manifest_only" },
+    });
+    expect(computeCriterionVerdict(scanCriterion, [partial, passed], "WORKTREE:abc123")).toMatchObject({
+      verdict: "UNKNOWN", evidenceIds: ["ev_partial"],
+      reasons: ["PatchPilot covered only direct manifest dependencies for dependency_scan"],
+    });
+    expect(computeCriterionVerdict(scanCriterion, [{ ...passed, source: "api" }], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "UNKNOWN" });
+    expect(computeCriterionVerdict(criterion, [{ ...passed, command: "node test/launcher.mjs" }], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "UNVERIFIED" });
+  });
+
   it("uses the later record for timestamp ties and keeps independent check commands", () => {
     const blocked = evidence({ id: "ev_blocked", exitCode: 124 });
     expect(computeCriterionVerdict(criterion, [evidence(), blocked], "WORKTREE:abc123"))

@@ -11,8 +11,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   createMission,
+  generateReceipt,
   loadMissionStatus,
   missionDirectory,
+  remediateMission,
+  reviewMission,
   UNKNOWN_EVIDENCE_REVISION,
   verifyMission,
   type CommandRunner,
@@ -57,7 +60,7 @@ describe("verifyMission", () => {
     { name: "lockfile clean output", coverage: "lockfile", exitCode: 0, hasFinding: false, expected: "PASS" },
     { name: "failed process with clean lockfile JSON", coverage: "lockfile", exitCode: 1, hasFinding: false, expected: "UNKNOWN" },
     { name: "direct-only output with an unfixed finding", coverage: "direct_manifest_only", exitCode: 0, hasFinding: true, expected: "FAIL" },
-  ])("records real process codes and the interpreted verdict for $name", ({ coverage, exitCode, hasFinding, expected }) => {
+  ])("records real process codes and the interpreted verdict for $name", async ({ coverage, exitCode, hasFinding, expected }) => {
     const workspace = mkdtempSync(join(tmpdir(), "axiomgate-dependency-gate-"));
     const id = "msn_dependency_gate";
     const currentRevision = "fixture-lockfile-revision";
@@ -80,7 +83,9 @@ describe("verifyMission", () => {
         count: findings.length, findings,
       });
       const runner: CommandRunner = (command, args) => ({
-        command, args, status: command === "npx" && exitCode !== 0 ? "FAILED" : "SUCCESS",
+        command: command === "npx" ? process.execPath : command,
+        args: command === "npx" ? [join(workspace, "local dependency runner.mjs"), "."] : args,
+        status: command === "npx" && exitCode !== 0 ? "FAILED" : "SUCCESS",
         exitCode: command === "npx" ? exitCode : 0,
         stdout: command === "npx" ? raw : "", stderr: "", durationMs: 1,
       });
@@ -99,6 +104,36 @@ describe("verifyMission", () => {
       if (hasFinding) {
         expect(result.run.findings).toMatchObject([{ package: "fixture-package", dependencyType: "direct", reachability: "unknown" }]);
         expect(result.run.findings[0]).not.toHaveProperty("fixedVersion");
+        const missionDir = missionDirectory(workspace, id);
+        const legacy = join(missionDir, "findings.json");
+        const review = await reviewMission(workspace, id, {
+          hookConfigOptions, resolveIdentity, diff: "", isGitRepository: true,
+          codexLaunch: { command: process.execPath, argsPrefix: [] },
+          currentCommit: () => currentRevision,
+          runner: async (command, args) => ({
+            command, args, status: "SUCCESS", exitCode: 0, stderr: "", durationMs: 1,
+            stdout: JSON.stringify({ type: "item.completed", item: {
+              type: "agent_message",
+              text: JSON.stringify([{ criterionId: "inventory", verdict: "concern", concern: "Model suggestion" }]),
+            } }),
+          }),
+        });
+        expect(review.findings.status).toBe("VALID");
+        const readReceipt = () => generateReceipt(workspace, id, { currentRevision, runner });
+        expect(readReceipt().findings).toEqual(result.run.findings);
+        expect(JSON.parse(readFileSync(legacy, "utf8"))).toMatchObject({ advisory: true });
+        expect(JSON.stringify(readReceipt())).not.toContain("Model suggestion");
+
+        // Simulate a historical mission whose shared findings file was
+        // overwritten by an advisory review after deterministic verification.
+        rmSync(join(missionDir, "verification", "findings.json"));
+        expect(readReceipt().findings).toEqual(result.run.findings);
+        await expect(remediateMission(workspace, id, result.run.findings[0]!.id, {
+          runMissionFn: async (_project, _mission, options) => {
+            expect(options?.prompt).toContain("fixture-package");
+            throw new Error("Fixture stopped before execution");
+          },
+        })).rejects.toThrow("Fixture stopped before execution");
       }
     } finally {
       rmSync(workspace, { recursive: true, force: true });

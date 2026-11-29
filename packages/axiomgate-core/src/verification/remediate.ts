@@ -1,7 +1,5 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-
-import { z } from "zod";
 
 import type { Evidence } from "../evidence/index.js";
 import {
@@ -15,10 +13,8 @@ import {
   type MissionRunResult,
 } from "../runtime/index.js";
 import { verifyMission, type VerifyMissionOptions, type VerifyMissionResult } from "./engine.js";
-import {
-  VerificationFindingSchema,
-  type VerificationFinding,
-} from "./types.js";
+import { readVerificationFindings } from "./findings-store.js";
+import type { VerificationFinding } from "./types.js";
 
 export type EvidenceFreshness = "FRESH" | "STALE";
 
@@ -137,9 +133,7 @@ export async function remediateMission(
   if (loaded.status === "INVALID") {
     throw new Error(`Remediation refused: ${loaded.reason}`);
   }
-  const findings = z.array(VerificationFindingSchema).parse(
-    JSON.parse(readFileSync(join(missionDir, "findings.json"), "utf8")),
-  );
+  const findings = readVerificationFindings(missionDir, id);
   const finding = findings.find((candidate) => candidate.id === findingId);
   if (finding === undefined) {
     throw new Error(`Finding ${findingId} was not found`);

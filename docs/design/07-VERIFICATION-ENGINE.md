@@ -64,6 +64,18 @@ Measure relevant deltas: duplication; cognitive complexity; dependency count; bu
 
 ## Independence
 
+Deterministic verification saves the latest structured findings in
+`.axiomgate/missions/<id>/verification/findings.json`, separately from the
+advisory reviewer’s `findings.json` in the mission directory. Receipts and
+remediation read the structured projection. For historical missions, they
+recover the latest completed verification record when available, or read
+valid findings from the old shared array.
+
+Typed dependency evidence identifies the check even when its local launcher
+uses a different command name. For the same criterion and revision, a later
+dependency scan supersedes the previous attempt when typed command evidence
+is present.
+
 The verifier should inspect repository reality and rerun relevant checks. It must not accept the builder’s summary as proof.
 
 ## Evidence freshness

@@ -180,3 +180,12 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
 - The workflow shows direct-only results as unknown and retains unfixed findings
   for review. [OSV range semantics](https://ossf.github.io/osv-schema/#affectedrangesevents-fields).
 - Task H10 records the decision.
+
+## Preserve deterministic and advisory findings independently
+
+Two producers currently share a path with incompatible schemas. Scope the
+deterministic projection to verification, keep the advisory compatibility path,
+and recover old findings from completed run records.
+This is a local storage change with a single shared reader. It keeps verified
+findings visible in demos that run both review modes. Risk centers on reading
+older missions correctly. Task H11 records the decision to proceed.

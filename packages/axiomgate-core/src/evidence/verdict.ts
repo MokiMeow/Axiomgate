@@ -75,11 +75,24 @@ export type CompletionGateResult = z.infer<
   typeof CompletionGateResultSchema
 >;
 
+function isTypedDependencyScan(evidence: Evidence): boolean {
+  return evidence.source === "command" && evidence.dependencyScan !== undefined;
+}
+
+function isDependencyScan(evidence: Evidence): boolean {
+  return isTypedDependencyScan(evidence) || isPatchPilotCommand(evidence.command);
+}
+
 function normalizedEvidenceTypes(evidence: Evidence): Set<string> {
   const command = evidence.command.toLowerCase();
   const types = new Set<string>(["command"]);
   if (evidence.source === "hook") types.add("hook_decision");
   if (evidence.source === "api") types.add("api_response");
+  if (isTypedDependencyScan(evidence)) {
+    types.add("security_scan");
+    types.add("dependency_scan");
+    return types;
+  }
   if (/\b(?:test|vitest|jest|pytest)\b/u.test(command)) {
     for (const type of ["test", "test_result", "unit_test", "integration_test", "regression_test"]) {
       types.add(type);
@@ -109,9 +122,10 @@ interface CriterionEvidenceOptions {
 }
 
 function proofExitCode(evidence: Evidence, allowLegacy: boolean): number {
-  if (!isPatchPilotCommand(evidence.command)) return evidence.exitCode;
+  if (!isDependencyScan(evidence)) return evidence.exitCode;
   const scan = evidence.dependencyScan;
   if (scan === undefined) return evidence.exitCode === 0 && !allowLegacy ? 127 : evidence.exitCode;
+  if (evidence.source !== "command") return 127;
   switch (scan.status) {
     case "PASS": return scan.scanConfidence === "lockfile" && evidence.exitCode === 0 ? 0 : 127;
     case "FAIL": return 1;
@@ -142,9 +156,13 @@ export function computeCriterionVerdict(
       record.criterionId === criterion.id &&
       record.freshForCommit === currentRevision,
   );
-  const latestChecks = new Map<string, Evidence>();
+  const dependencyScan = Symbol("dependency scan");
+  const hasTypedScan = matching.some(isTypedDependencyScan);
+  const latestChecks = new Map<string | symbol, Evidence>();
   for (const record of matching) {
-    const key = JSON.stringify([record.source, record.command]);
+    const key = hasTypedScan && record.source === "command" && isDependencyScan(record)
+      ? dependencyScan
+      : JSON.stringify([record.source, record.command]);
     const previous = latestChecks.get(key);
     if (previous === undefined || Date.parse(record.capturedAt) >= Date.parse(previous.capturedAt)) {
       latestChecks.set(key, record);
@@ -159,7 +177,7 @@ export function computeCriterionVerdict(
   const unknownTypes: string[] = [];
   for (const requiredType of criterion.evidenceTypes) {
     const typed = attempts.filter((record) => normalizedEvidenceTypes(record).has(requiredType))
-      .map((record) => ({ record, code: proofExitCode(record, options.allowLegacyUnscopedDependencyEvidence === true) }));
+      .map((record) => ({ record, code: proofExitCode(record, !hasTypedScan && options.allowLegacyUnscopedDependencyEvidence === true) }));
     const successful = typed.find(({ code }) => code === 0)?.record;
     if (successful !== undefined) {
       evidenceIds.push(successful.id);
@@ -175,7 +193,7 @@ export function computeCriterionVerdict(
         reasons.push(`Evidence execution was blocked for ${requiredType}`);
       } else if (typed.some(({ code }) => code === 127)) {
         unknownTypes.push(requiredType);
-        const scan = typed.find(({ code, record }) => code === 127 && isPatchPilotCommand(record.command))?.record;
+        const scan = typed.find(({ code, record }) => code === 127 && isDependencyScan(record))?.record;
         if (scan?.dependencyScan?.scanConfidence === "direct_manifest_only") {
           reasons.push(`PatchPilot covered only direct manifest dependencies for ${requiredType}`);
         } else if (scan !== undefined) {

@@ -19,10 +19,7 @@ import {
   toDisplayReasoningEffort,
 } from "../mission/index.js";
 import { missionDirectory } from "../runtime/mission-files.js";
-import {
-  VerificationFindingSchema,
-  type VerificationFinding,
-} from "../verification/types.js";
+import { readVerificationFindings } from "../verification/findings-store.js";
 import type { BuildReceipt } from "./build-receipt.js";
 import {
   createBuildReceipt,
@@ -78,17 +75,6 @@ function modelUsage(
         reasoning: nonnegative(usage.reasoning_output_tokens),
       },
     };
-  });
-}
-
-function verificationFindings(missionDir: string): VerificationFinding[] {
-  const path = join(missionDir, "findings.json");
-  if (!existsSync(path)) return [];
-  const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item) => {
-    const parsed = VerificationFindingSchema.safeParse(item);
-    return parsed.success ? [parsed.data] : [];
   });
 }
 
@@ -181,7 +167,7 @@ export function generateReceipt(
     },
     actions,
     gate: status.gate,
-    findings: verificationFindings(missionDir),
+    findings: readVerificationFindings(missionDir, missionId),
     evidence: status.evidence,
     limitations,
     generatedAt: (options.now ?? (() => new Date()))().toISOString(),

@@ -41,6 +41,7 @@ import {
   createVerificationPlan,
 } from "./planner.js";
 import { createVerificationRun } from "./run.js";
+import { persistVerificationRun } from "./findings-store.js";
 import {
   VerificationEventSchema,
   VerificationFindingSchema,
@@ -366,6 +367,9 @@ export function verifyMission(
     ...(options.runId === undefined ? {} : { id: options.runId }),
     ...(options.now === undefined ? {} : { now: options.now }),
   });
+  if (!/^[A-Za-z0-9_-]+$/u.test(run.id) || run.id.toLowerCase() === "findings") {
+    throw new Error("Verification run ID is not a supported file name");
+  }
   const verificationDir = join(missionDir, "verification");
   const outputDir = join(verificationDir, run.id);
   const eventsPath = join(missionDir, "events.jsonl");
@@ -474,7 +478,6 @@ export function verifyMission(
     findingCount: findings.length,
   });
   events.push(completion);
-  appendJsonLine(eventsPath, completion);
   run = VerificationRunSchema.parse({
     ...run,
     endedAt,
@@ -483,8 +486,7 @@ export function verifyMission(
     findings,
     events,
   });
-  mkdirSync(verificationDir, { recursive: true });
-  writeFileSync(join(verificationDir, `${run.id}.json`), `${JSON.stringify(run, null, 2)}\n`, "utf8");
-  writeFileSync(join(missionDir, "findings.json"), `${JSON.stringify(findings, null, 2)}\n`, "utf8");
+  persistVerificationRun(missionDir, run);
+  appendJsonLine(eventsPath, completion);
   return { run, evidence };
 }

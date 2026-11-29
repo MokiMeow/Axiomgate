@@ -503,3 +503,35 @@ Sources: [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5),
 [Tinypool advisory](https://github.com/advisories/GHSA-85c8-ppgw-ccpr),
 [Vitest mocker advisory](https://github.com/advisories/GHSA-qxg6-89mg-rqv8), and
 [Vitest 4 migration](https://v4.vitest.dev/guide/migration.html).
+
+### H11 Keep deterministic findings when advisory reviews run
+
+The verification engine and advisory reviewer both write `findings.json`
+with different schemas. Advisory review can overwrite the deterministic array,
+making a receipt lose findings and the remediation command fail to read them.
+
+Give deterministic findings a dedicated atomic file next to verification run
+records. Keep the advisory compatibility path. Read validated completed run
+records when a historical mission lacks the dedicated file, then fall back to
+an older deterministic array if available. Publish verification files before
+recording their completion in the event stream. Exercise the mixed execution
+order with synthetic checks and local fixtures. The change needs no provider,
+new dependency or historical artifact rewrite. Existing completion logic still
+uses revision-bound evidence.
+
+Use the local filesystem publisher for state, Vitest for mixed-order fixtures
+and a freshly packed CLI for distribution verification. These mechanisms only
+operate within the local checkout or disposable fixture directories. The
+advisory fixture supplies a runner and needs no login, account access or
+provider request. Rollback is a local commit revert. Older versions can still
+read completed run archives.
+
+[Node filesystem publication primitives](https://nodejs.org/docs/latest-v24.x/api/fs.html#fsrenamesyncoldpath-newpath),
+[SLSA artifact and provenance matching](https://slsa.dev/spec/v1.2/verifying-artifacts).
+
+The installed integration check also found that changing the scanner launcher
+could bypass the interpreted dependency verdict. Use typed command evidence
+for modern scan classification and fall back to legacy command matching for
+older records. A later typed attempt supersedes an earlier one for the same
+criterion even if the launcher changes. Stored mission events are local
+operator state. A typed result does not establish receipt publisher identity.

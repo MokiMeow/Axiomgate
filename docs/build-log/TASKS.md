@@ -73,6 +73,12 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
 
 ## Post-event hardening
 
+- [x] H11 Preserve deterministic findings through advisory reviews and recover
+  completed verification findings from older missions. Apply typed dependency
+  verdicts across launcher names. On Node 24, 398 tests passed with one
+  optional live skip, including the mixed advisory and deterministic workflow.
+  The freshly packed CLI passed its release smoke.
+
 - [x] H1 Local HTTP boundary and maintained verification (ADR-018): reject hostile
   Host/Origin, malformed URLs, unsafe methods and approval content types; preserve
   canonical approval semantics; update affected dependencies; pass full tests,
