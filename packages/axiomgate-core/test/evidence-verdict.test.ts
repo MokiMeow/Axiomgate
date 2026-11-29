@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import {
   completionGate,
   computeCriterionVerdict,
   createMission,
+  currentCommit,
   loadMissionStatus,
   readWaivers,
   recordWaiver,
@@ -217,6 +219,12 @@ describe("waiver persistence", () => {
   it("records an attributed waiver only for a mission criterion", () => {
     const workspace = mkdtempSync(join(tmpdir(), "axiomgate-waiver-"));
     try {
+      const git = (...args: string[]) => execFileSync("git", [
+        "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "-c", "commit.gpgSign=false", "-c", `core.hooksPath=${join(workspace, "no-hooks")}`, ...args,
+      ], { cwd: workspace, stdio: "ignore" });
+      git("init", "-q");
+      git("commit", "--allow-empty", "-qm", "Synthetic baseline");
       const created = createMission(
         workspace,
         { objective: "Exercise waiver persistence" },
@@ -243,6 +251,7 @@ describe("waiver persistence", () => {
       );
 
       expect(readWaivers(created.missionDir)).toEqual([waiver]);
+      expect(waiver.scope).toEqual({ revision: currentCommit(workspace), contractHash: created.contract.hash });
       expect(() =>
         recordWaiver(workspace, "msn_waiver", {
           criterionId: "not-a-criterion",
@@ -339,6 +348,7 @@ describe("completionGate", () => {
       approver: "mokimeow",
       riskAccepted: "Regression risk accepted for demo fixture",
       ts: "2026-07-15T18:01:00.000Z",
+      scope: { revision: "WORKTREE:abc123", contractHash: mission.hash },
     };
     expect(
       completionGate(mission, [], "WORKTREE:abc123", { waivers: [waiver] }),
@@ -347,6 +357,16 @@ describe("completionGate", () => {
       criteria: [{ criterionId: criterion.id, verdict: "WAIVED", waiver }],
       waivers: [waiver],
     });
+    for (const [contract, revision] of [
+      [mission, "WORKTREE:new-revision"],
+      [{ ...mission, hash: `sha256:${"b".repeat(64)}` as const }, "WORKTREE:abc123"],
+    ] as const) {
+      expect(completionGate(contract, [], revision, { waivers: [waiver] })).toMatchObject({
+        outcome: "INCOMPLETE", waivers: [], criteria: [{ verdict: "UNVERIFIED" }],
+      });
+    }
+    const { scope: _scope, ...legacy } = waiver;
+    expect(completionGate(mission, [], "WORKTREE:abc123", { waivers: [legacy] }).outcome).toBe("INCOMPLETE");
   });
 
   it("flags applied actions that lack post-action observation", () => {

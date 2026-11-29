@@ -37,11 +37,18 @@ or there are untracked inputs, conflicted changes, changed private paths or
 dirty submodules, the gate stays unknown. The reader handles up to 32 MiB of
 changed files before requiring a commit.
 
-Git-ignored files, local `.axiomgate` state and untracked generated receipts
-are outside this evidence scope. The check uses before-and-after observations.
+Git-ignored inputs, files hidden by index flags, local `.axiomgate` state and
+untracked generated receipts are outside this evidence scope. The check uses
+before-and-after observations.
 Keep the working tree still throughout a check for reliable results. Rerun live
 checks captured with the earlier coarse dirty-tree marker. Existing receipts
 remain verifiable offline against the revision they recorded.
+
+A waiver includes its attributed decision, reason, accepted risk, Git revision
+and mission contract hash. The live gate uses it only for that scope. Rerun
+`mission waive` after reviewing subsequent changes if the risk is still
+acceptable. Offline verification accepts historical unbound waivers without
+a revision claim. Keep the trusted file digest as part of the archive.
 
 ## Human Review Map
 

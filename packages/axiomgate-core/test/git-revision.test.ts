@@ -12,7 +12,7 @@ describe("live Git evidence revision", () => {
     const workspace = mkdtempSync(join(tmpdir(), "axiomgate-revision-"));
     const git = (...args: string[]) => execFileSync("git", [
       "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-      "-c", `core.hooksPath=${join(workspace, "no-hooks")}`, ...args,
+      "-c", "commit.gpgSign=false", "-c", `core.hooksPath=${join(workspace, "no-hooks")}`, ...args,
     ], { cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
     const source = join(workspace, "tracked file.txt");
     try {

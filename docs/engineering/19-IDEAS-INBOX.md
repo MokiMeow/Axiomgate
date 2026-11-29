@@ -144,3 +144,17 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
   staging before verification.
 - Demo effect: editing a tracked source file makes earlier live evidence stale.
 - Decision reference: task H7.
+
+## Bind live waivers to their reviewed scope
+
+- Accepted on 2026-11-29 for the Evidence Gate.
+- A saved risk decision could carry forward when the source or the mission
+  contract changed. Store both identifiers with new decisions and require
+  reissue for live use when either identifier differs.
+- GitHub also requires review after a change to the reviewed state when the
+  stale review rule is enabled. [GitHub stale review dismissal](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging).
+- Historical offline receipts can still carry unbound decisions. Live decisions
+  require a known Git revision.
+- In the demo, editing the source makes a previously waived criterion request
+  a new decision.
+- Task H8 records the decision.

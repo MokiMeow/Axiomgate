@@ -16,11 +16,18 @@ npx -y axiomgate@0.1.3 receipt verify ./evidence/<mission-id>-receipt.json
 
 The completion gate accepts fresh command, API, or hook evidence - never model prose. Consequential actions remain bound to the mission policy, identity, target, and exact approved command.
 
-The current CLI pins live verification to the clean Git commit or to a
-fingerprint of tracked edits and the Git index. Stage intended new files before
+The CLI built from this checkout pins live verification to the clean Git commit
+or a fingerprint of tracked edits and the Git index. Stage intended new files before
 verifying. Verification cannot establish freshness when the revision is
 unavailable or changes while a check runs. After editing or staging, rerun
 verification before generating a receipt.
+
+`mission waive` records a local risk decision for one criterion, the current
+revision and the current mission contract. Source or contract changes require
+reviewing the waiver again. Reissue legacy unbound decisions for live proof.
+Offline verification accepts the historical unbound format, which carries no
+revision claim. An independently recorded digest identifies the exact archived
+receipt used for review.
 
 The CLI built from this repository prints a SHA-256 digest when writing or
 verifying a receipt. Pass a digest obtained through a trusted channel to confirm

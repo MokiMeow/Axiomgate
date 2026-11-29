@@ -109,6 +109,13 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   verified the saved receipt offline.
   [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
 
+- [x] H8 Bind new waivers to the reviewed revision and contract. Preserve
+  historical offline verification and verify that stale live waivers require
+  a new local decision.
+  Node 24 passed 388 tests and one optional live skip. The freshly packed CLI
+  rejected a waiver after the next edit and verified the earlier receipt offline.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
 - [x] H4 Verify receipt evidence and criterion identity, action and approval
   references, and permission totals through the offline verifier.
   On Node 24, 379 tests passed with one optional live skip. The freshly

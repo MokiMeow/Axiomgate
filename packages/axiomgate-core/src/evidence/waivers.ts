@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { loadMissionSnapshot } from "../guard/index.js";
+import { currentCommit } from "../runtime/git-revision.js";
 import { missionDirectory } from "../runtime/mission-files.js";
+import { UNKNOWN_EVIDENCE_REVISION } from "./evidence.js";
 import { WaiverSchema, type Waiver } from "./verdict.js";
 
 const WaiversSchema = z.array(WaiverSchema);
@@ -31,7 +33,7 @@ export function recordWaiver(
   missionId: string,
   input: RecordWaiverInput,
   options: RecordWaiverOptions = {},
-): Waiver {
+): Waiver & { readonly scope: NonNullable<Waiver["scope"]> } {
   const missionDir = missionDirectory(projectPath, missionId);
   const loaded = loadMissionSnapshot(missionDir);
   if (loaded.status === "INVALID") {
@@ -42,9 +44,15 @@ export function recordWaiver(
   )) {
     throw new Error(`Unknown mission criterion: ${input.criterionId}`);
   }
+  const revision = currentCommit(projectPath);
+  if (revision === UNKNOWN_EVIDENCE_REVISION) {
+    throw new Error("Cannot record a waiver without a known Git revision. Stage intended files or use a clean commit.");
+  }
+  const scope = { revision, contractHash: loaded.snapshot.contract.hash };
   const waiver = WaiverSchema.parse({
     ...input,
     ts: (options.now ?? (() => new Date()))().toISOString(),
+    scope,
   });
   const waivers = readWaivers(missionDir).filter(
     (existing) => existing.criterionId !== waiver.criterionId,
@@ -55,5 +63,5 @@ export function recordWaiver(
     `${JSON.stringify(WaiversSchema.parse(waivers), null, 2)}\n`,
     "utf8",
   );
-  return waiver;
+  return { ...waiver, scope };
 }

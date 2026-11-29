@@ -710,7 +710,7 @@ function runMissionWaive(id: string | undefined): void {
     riskAccepted,
     approver: approvalActor(),
   });
-  console.log(`Waived ${waiver.criterionId} by ${waiver.approver}: ${waiver.reason}`);
+  console.log(`Waived ${waiver.criterionId} by ${waiver.approver} for ${waiver.scope.revision}: ${waiver.reason}`);
 }
 
 function runMissionReceipt(id: string | undefined): void {

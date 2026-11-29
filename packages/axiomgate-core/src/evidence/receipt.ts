@@ -139,6 +139,10 @@ function verifyReceiptReferences(receipt: BuildReceipt): string[] {
   if (hasDuplicates(waiverIds) || waiverIds.some((id) => !criterionIds.has(id))) {
     errors.push("Waivers must uniquely reference a criterion in the contract");
   }
+  if (receipt.waivers.some(({ scope }) => scope !== undefined &&
+      (scope.revision !== receipt.repo.commit || scope.contractHash !== receipt.contract.hash))) {
+    errors.push("A waiver refers to a different revision or mission contract");
+  }
   if (hasDuplicates(receipt.actions.map(({ permissionQuad }) => permissionQuad.commandHash))) {
     errors.push("Permission records duplicate a command hash");
   }
@@ -235,6 +239,7 @@ export function verifyBuildReceipt(input: unknown): ReceiptVerificationResult {
     receipt.repo.commit,
     {
       waivers: receipt.waivers,
+      allowLegacyUnboundWaivers: true,
       permissionQuads: receipt.actions.map((action) => action.permissionQuad),
     },
   );

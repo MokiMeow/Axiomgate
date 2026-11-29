@@ -2,6 +2,23 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H8. Bind live waivers to their reviewed scope
+
+The Evidence Gate applied saved waivers by criterion ID alone. A source or
+contract change could carry a prior local risk decision forward without review.
+Use the existing verified mission snapshot and Git evidence revision to bind
+each new waiver to the exact contract and revision. Keep stored waiver fields
+and allow an optional scope on historical receipts for offline compatibility.
+
+Live CLI status, generated receipts and MCP status must ignore older or stale
+waivers and explain why the criterion still needs proof. The local waiver
+command needs a known Git revision, and it uses the existing local actor
+attribution. Keep network, credentials and provider actions outside this
+change. Verify scope invalidation and reissue with the packaged CLI, and
+reject offline records that claim a waiver for another receipt scope.
+[GitHub stale review dismissal](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging)
+is a precedent for requiring review of newly changed content.
+
 ## H7. Bind evidence to the observed Git worktree
 
 The completion gate previously labeled every dirty tree at one HEAD with the

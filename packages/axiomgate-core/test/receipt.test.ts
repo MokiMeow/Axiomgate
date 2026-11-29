@@ -122,6 +122,25 @@ function receipt(
 }
 
 describe("Build Receipt projection", () => {
+  it("verifies legacy waivers offline and rejects a changed bound scope", () => {
+    const mission = contract();
+    const waiver = {
+      criterionId: "criterion_test",
+      reason: "Fixture review",
+      approver: "reviewer",
+      riskAccepted: "Fixture risk accepted",
+      ts: "2026-07-15T18:00:00.000Z",
+    };
+    const historic = receipt([], mission, { waivers: [waiver], allowLegacyUnboundWaivers: true });
+    expect(historic.outcome).toBe("COMPLETE");
+    expect(verifyBuildReceipt(historic).valid).toBe(true);
+
+    const bound = { ...waiver, scope: { revision: REVISION, contractHash: mission.hash } };
+    const current = receipt([], mission, { waivers: [bound] });
+    expect(verifyBuildReceipt(current).valid).toBe(true);
+    expect(verifyBuildReceipt({ ...current, waivers: [{ ...bound, scope: { ...bound.scope, revision: "other" } }] }))
+      .toMatchObject({ valid: false, errors: expect.arrayContaining(["A waiver refers to a different revision or mission contract"]) });
+  });
   it("is deterministic for identical stored inputs and contains no model finding prose", () => {
     const first = receipt();
     expect(receipt()).toEqual(first);
@@ -299,6 +318,7 @@ describe("evidence chain and offline receipt verification", () => {
         approver: "reviewer",
         riskAccepted: "Integration coverage deferred",
         ts: "2026-07-15T18:00:00.000Z",
+        scope: { revision: REVISION, contractHash: revisedContract.hash },
       };
       writeFileSync(candidate, renderReceiptMarkdown(receipt([], revisedContract, { waivers: [waiver] })), "utf8");
       expect(compareReceiptFiles(baseline, candidate).changedCriteria).toMatchObject([{

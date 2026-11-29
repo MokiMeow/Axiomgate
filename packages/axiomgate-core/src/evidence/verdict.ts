@@ -4,6 +4,7 @@ import {
   MissionContractSchema,
   AcceptanceCriterionSchema,
   AcceptanceVerdictSchema,
+  Sha256Schema,
   type MissionContract,
 } from "../mission/index.js";
 import {
@@ -34,6 +35,10 @@ export const WaiverSchema = z.strictObject({
   approver: z.string().min(1),
   riskAccepted: z.string().min(1),
   ts: z.iso.datetime({ offset: true }),
+  scope: z.strictObject({
+    revision: z.string().min(1),
+    contractHash: Sha256Schema,
+  }).optional(),
 });
 
 export type Waiver = z.infer<typeof WaiverSchema>;
@@ -251,6 +256,7 @@ export function assemblePermissionQuads(
 export interface CompletionGateOptions {
   readonly waivers?: readonly Waiver[];
   readonly permissionQuads?: readonly PermissionQuad[];
+  readonly allowLegacyUnboundWaivers?: boolean;
 }
 
 export function completionGate(
@@ -261,18 +267,25 @@ export function completionGate(
 ): CompletionGateResult {
   const mission = MissionContractSchema.parse(missionInput);
   const waivers = (options.waivers ?? []).map((value) => WaiverSchema.parse(value));
-  const applicableWaivers = currentRevision === UNKNOWN_EVIDENCE_REVISION ? [] : waivers;
+  const applicableWaivers = currentRevision === UNKNOWN_EVIDENCE_REVISION ? [] : waivers.filter(({ scope }) =>
+    scope === undefined ? options.allowLegacyUnboundWaivers === true
+      : scope.revision === currentRevision && scope.contractHash === mission.hash,
+  );
   const permissionQuads = (options.permissionQuads ?? []).map((value) =>
     PermissionQuadSchema.parse(value),
   );
   const criteria = mission.acceptanceCriteria.map((criterion) => {
     const waiver = applicableWaivers.find((candidate) => candidate.criterionId === criterion.id);
     const result = computeCriterionVerdict(criterion, evidence, currentRevision);
-    return CriterionGateResultSchema.parse(
-      waiver === undefined
-        ? result
-        : { ...result, verdict: "WAIVED", waiver },
-    );
+    if (waiver !== undefined) return CriterionGateResultSchema.parse({ ...result, verdict: "WAIVED", waiver });
+    if (currentRevision !== UNKNOWN_EVIDENCE_REVISION && result.verdict !== "PASS" &&
+        waivers.some((candidate) => candidate.criterionId === criterion.id)) {
+      return CriterionGateResultSchema.parse({ ...result, reasons: [
+        ...result.reasons,
+        "Review the saved waiver against the current revision and mission contract.",
+      ] });
+    }
+    return CriterionGateResultSchema.parse(result);
   });
   const blockingReasons = criteria
     .filter((criterion) => criterion.verdict !== "PASS" && criterion.verdict !== "WAIVED")
