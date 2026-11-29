@@ -71,7 +71,21 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
 
 - [~] Desktop (Electron/Tauri) app · full quota-scenario normalization (weekly/rolling/promo/team/multi-provider) · context-pressure and compaction management · model/provider transition safety and handoff packs · custom worktree/branch/port/process leases · general browser/e2e orchestration · console/network capture · maintainability engine · capability-discovery generalization · instruction-compilation NLP · non-Codex provider adapters · cross-provider portability proof · remaining 9 replay scenarios · MCP registry/gateway (ADR-004) · production deploy paths.
 
-## Post-event hardening (2026-11-07)
+## Post-event hardening
+
+- [x] H13 Keep dependency and secret evidence scoped to their checks.
+- [x] H14 Verify exact local command output for live mission proof.
+
+- [x] H12 Preserve exact receipt exports across repeated CLI invocations.
+  Node 24 gates passed 398 tests with one optional live skip. The installed
+  tarball verified both export digests and compared the earlier and later
+  archives after the latest view changed.
+
+- [x] H11 Preserve deterministic findings through advisory reviews and recover
+  completed verification findings from older missions. Apply typed dependency
+  verdicts across launcher names. On Node 24, 398 tests passed with one
+  optional live skip, including the mixed advisory and deterministic workflow.
+  The freshly packed CLI passed its release smoke.
 
 - [x] H1 Local HTTP boundary and maintained verification (ADR-018): reject hostile
   Host/Origin, malformed URLs, unsafe methods and approval content types; preserve
@@ -80,3 +94,66 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
   Evidence: [HTTP hardening verification](../../evidence/public/http-boundary-verification.md),
   [successful Linux/Windows CI](https://github.com/MokiMeow/Axiomgate/actions/runs/42338722785).
+
+- [x] H2 Optional exact receipt digest. Print SHA-256 when writing or reviewing a
+  receipt. Verify a trusted expected digest against the same bytes used for
+  receipt verification. A mismatch must fail. JSON and Markdown receipts
+  remain compatible without the flag.
+  Windows verification passed on Node 26 with 376 tests and one optional live
+  skip. The fresh tarball accepted the matching digest and returned exit 1 for
+  a mismatch. [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
+  [packed CLI check](../../scripts/verify-packed.mjs).
+
+- [x] H5 Use latest evidence per source and command in mission status and
+  offline receipt verification.
+  Node 24 passed 382 tests with one optional live skip. The packed CLI
+  passed the existing sample receipt and comparison checks.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
+- [x] H6 Commit approval records atomically under the existing lock. Verify
+  preservation after a failed replacement and that exactly one process can
+  consume an approval.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
+- [x] H7 Bind verification evidence to the observed Git revision. A tracked
+  edit should make prior live evidence stale. Verification must detect a
+  revision change across a check and fail closed for untracked inputs.
+  Node 24 passed 387 tests with one optional live skip. A fresh tarball
+  verified a local test result, rejected the later revision, and still
+  verified the saved receipt offline.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
+- [x] H8 Bind new waivers to the reviewed revision and contract. Preserve
+  historical offline verification and verify that stale live waivers require
+  a new local decision.
+  Node 24 passed 388 tests and one optional live skip. The freshly packed CLI
+  rejected a waiver after the next edit and verified the earlier receipt offline.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
+- [x] H9 Serialize local waiver updates and publish complete records after a
+  successful flush. Verify concurrent decisions and recovery after a failed
+  publication. Node 24 passed 388 tests with one optional live skip. Two
+  independently launched installed commands retained both decisions.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
+- [x] H10 Preserve PatchPilot findings and dependency coverage in mission
+  evidence. Verify direct-only, malformed and full lockfile results through
+  status and receipt checks. Node 24 passed 397 tests with one optional
+  live skip. The cold package and documentation gates passed.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
+- [x] H4 Verify receipt evidence and criterion identity, action and approval
+  references, and permission totals through the offline verifier.
+  On Node 24, 379 tests passed with one optional live skip. The freshly
+  packed CLI rejected a mismatched permission summary.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
+  [packed CLI check](../../scripts/verify-packed.mjs).
+
+- [x] H3 Compare two offline-verified Build Receipts. Reject unrelated pairs and
+  report changes to outcomes, criterion definitions, verdicts, waivers and
+  evidence citations. Expose a readable table and JSON.
+  Windows verification passed on Node 26 with 377 tests and one optional live
+  skip. The fresh tarball compared an incomplete receipt with a complete one,
+  then rejected malformed and invalid-evidence candidates with exit 1.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
+  [packed CLI check](../../scripts/verify-packed.mjs).

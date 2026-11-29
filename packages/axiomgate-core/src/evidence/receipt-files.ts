@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
-  writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -18,10 +19,8 @@ import {
   toDisplayReasoningEffort,
 } from "../mission/index.js";
 import { missionDirectory } from "../runtime/mission-files.js";
-import {
-  VerificationFindingSchema,
-  type VerificationFinding,
-} from "../verification/types.js";
+import { publishTextFile } from "../runtime/local-state-file.js";
+import { readVerificationFindings } from "../verification/findings-store.js";
 import type { BuildReceipt } from "./build-receipt.js";
 import {
   createBuildReceipt,
@@ -80,17 +79,6 @@ function modelUsage(
   });
 }
 
-function verificationFindings(missionDir: string): VerificationFinding[] {
-  const path = join(missionDir, "findings.json");
-  if (!existsSync(path)) return [];
-  const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item) => {
-    const parsed = VerificationFindingSchema.safeParse(item);
-    return parsed.success ? [parsed.data] : [];
-  });
-}
-
 function observedTotal(usage: BuildReceipt["modelUsage"]): number {
   return usage.reduce(
     (total, entry) => total + entry.tokens.input + entry.tokens.output,
@@ -135,7 +123,7 @@ export function generateReceipt(
   const approvalRecords = readApprovalRecords(missionDir);
   const actions = status.gate.permissionQuads.map((quad) => {
     const approvalRecord = approvalRecords.find(
-      (record) => record.request.rawCommandHash === quad.commandHash,
+      (record) => record.request.id === quad.actionRequestId && record.request.rawCommandHash === quad.commandHash,
     );
     return {
       request: approvalRecord?.request ?? null,
@@ -180,7 +168,7 @@ export function generateReceipt(
     },
     actions,
     gate: status.gate,
-    findings: verificationFindings(missionDir),
+    findings: readVerificationFindings(missionDir, missionId),
     evidence: status.evidence,
     limitations,
     generatedAt: (options.now ?? (() => new Date()))().toISOString(),
@@ -189,25 +177,44 @@ export function generateReceipt(
 
 export type ReceiptFormat = "json" | "md";
 
+function receiptDigest(contents: string | Buffer): string {
+  return createHash("sha256").update(contents).digest("hex");
+}
+
+function publishReceiptArchive(archivePath: string, contents: string): void {
+  const existing = lstatSync(archivePath, { throwIfNoEntry: false });
+  if (existing === undefined) {
+    // Concurrent exports to this digest path publish the same bytes.
+    publishTextFile(archivePath, contents);
+    return;
+  }
+  if (!existing.isFile() || !readFileSync(archivePath).equals(Buffer.from(contents, "utf8"))) {
+    throw new Error("Existing receipt archive differs from the expected file bytes.");
+  }
+}
+
 export function writeMissionReceipt(
   projectPath: string,
   missionId: string,
   format: ReceiptFormat,
   options: GenerateReceiptOptions,
-): { readonly path: string; readonly receipt: BuildReceipt } {
+): { readonly path: string; readonly archivePath: string; readonly receipt: BuildReceipt; readonly sha256: string } {
   const receipt = generateReceipt(projectPath, missionId, options);
-  const directory = join(resolve(projectPath), "evidence");
-  mkdirSync(directory, { recursive: true });
+  const workspace = resolve(projectPath);
+  const directory = join(workspace, "evidence");
+  const archiveDirectory = join(workspace, ".axiomgate", "receipts");
   const path = join(directory, `${missionId}-receipt.${format}`);
-  writeFileSync(
-    path,
-    format === "json"
-      ? `${stableStringify(receipt)}\n`
-      : renderReceiptMarkdown(receipt),
-    "utf8",
-  );
+  const contents = format === "json"
+    ? `${stableStringify(receipt)}\n`
+    : renderReceiptMarkdown(receipt);
+  const sha256 = receiptDigest(contents);
+  const archivePath = join(archiveDirectory, `${sha256}.${format}`);
+  mkdirSync(archiveDirectory, { recursive: true });
+  publishReceiptArchive(archivePath, contents);
+  mkdirSync(directory, { recursive: true });
+  publishTextFile(path, contents);
   appendFileSync(
-    join(missionDirectory(resolve(projectPath), missionId), "events.jsonl"),
+    join(missionDirectory(workspace, missionId), "events.jsonl"),
     `${JSON.stringify({
       type: "proof.completed",
       ts: receipt.generatedAt,
@@ -216,13 +223,29 @@ export function writeMissionReceipt(
       criteriaCount: receipt.criteria.filter((criterion) => criterion.verdict === "PASS" || criterion.verdict === "WAIVED").length,
       chainHead: receipt.evidenceChainHead,
       message: `Build Receipt generated with ${receipt.outcome}`,
-      outputRef: path,
+      outputRef: archivePath,
     })}\n`,
     "utf8",
   );
-  return { path, receipt };
+  return { path, archivePath, receipt, sha256 };
 }
 
-export function verifyReceiptFile(path: string): ReceiptVerificationResult {
-  return verifyReceiptDocument(readFileSync(resolve(path), "utf8"));
+export function verifyReceiptFile(
+  path: string,
+  expectedSha256?: string,
+): ReceiptVerificationResult & { readonly sha256: string } {
+  if (expectedSha256 !== undefined && !/^[0-9a-f]{64}$/iu.test(expectedSha256)) {
+    throw new Error("Expected SHA-256 must contain 64 hexadecimal digits");
+  }
+  const contents = readFileSync(resolve(path));
+  const sha256 = receiptDigest(contents);
+  if (expectedSha256 !== undefined && sha256 !== expectedSha256.toLowerCase()) {
+    return { valid: false, checks: [], errors: ["Receipt file SHA-256 does not match the expected digest"], sha256 };
+  }
+  const result = verifyReceiptDocument(contents.toString("utf8"));
+  return {
+    ...result,
+    sha256,
+    checks: expectedSha256 === undefined ? result.checks : ["expected file SHA-256", ...result.checks],
+  };
 }

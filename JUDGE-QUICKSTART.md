@@ -1,13 +1,12 @@
 # Judge Quickstart
 
-This path verifies the core governance and receipt claims without personal credentials. Commands below are PowerShell and were verified on Windows 11 with Node.js 20+ and pnpm 10.
+This path verifies the core governance and receipt claims without personal credentials. Use Node.js 24 and pnpm 10.33.0 for the workspace commands. The published CLI declares Node.js 20 or later.
 
 ## Clean-clone path
 
 ```powershell
 git clone https://github.com/mokimeow/axiomgate.git
 Set-Location axiomgate
-corepack enable
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
@@ -20,6 +19,21 @@ Expected results:
 
 - `replay all` reports three `PASS` rows: `EXISTS_NOT_OWNED`, approval command-hash mismatch, and `INCOMPLETE / UNVERIFIED`;
 - receipt verification reports `PASS · RECEIPT INTEGRITY` and exits 0.
+
+## Live command-log proof
+
+From the repo root, run the focused local fixture and the packed CLI checks.
+
+```powershell
+pnpm exec vitest run packages/axiomgate-core/test/verification-run.test.ts -t "treats missing or changed latest captured output"
+pnpm build
+pnpm publish:check
+```
+
+The focused fixture changes and removes its latest test log. Live status
+becomes `UNKNOWN` and the previously saved receipt verifies offline. The
+package check builds and installs a local tarball, then checks the installed
+command, proof replay and receipt verification.
 
 ## Tamper proof
 
@@ -72,5 +86,5 @@ The relay uses Bot API long polling only: it opens no webhook or public listener
 
 - The three built-in scenarios are labelled `REPLAY` and use deterministic synthetic data.
 - The headline evidence pack is labelled `LIVE` where real Codex, test, and scan execution occurred.
-- Verified on Windows 11 with Node.js 20 or later. See the platform matrix in the [README](README.md#judge-path-and-platform-support).
+- Workspace checks were verified on Windows 11 with Node.js 24. See the platform matrix in the [README](README.md#judge-path-and-platform-support).
 - Production deployment is outside Build Week scope and is refused.

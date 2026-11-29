@@ -10,7 +10,8 @@ import {
 } from "../guard/index.js";
 import type { MissionContract } from "../mission/index.js";
 import { missionDirectory } from "../runtime/mission-files.js";
-import { EvidenceSchema, type Evidence } from "./evidence.js";
+import { checkCapturedOutputs } from "./captured-output.js";
+import { EvidenceSchema, isPatchPilotCommand, type Evidence } from "./evidence.js";
 import {
   assemblePermissionQuads,
   completionGate,
@@ -102,7 +103,24 @@ export function loadMissionStatus(
   if (loaded.status === "INVALID") {
     throw new Error(`Cannot load mission status: ${loaded.reason}`);
   }
-  const evidence = readStoredEvidence(missionDir);
+  // Keep the raw store and archived receipts intact. In live status and newly
+  // generated receipts, explicitly record the unknown outcome of an old scan
+  // that exited successfully without establishing lockfile coverage.
+  const scopedEvidence = readStoredEvidence(missionDir).filter(
+    (record) => record.source !== "command" || record.command !== "gitleaks version",
+  ).map((record): Evidence => {
+    if (record.checkKind === "secret.scan") return record;
+    if (record.source === "command" &&
+        (record.command.startsWith("gitleaks detect ") || record.command === "builtin-secret-scan --diff")) {
+      return { ...record, checkKind: "secret.scan" };
+    }
+    if (record.dependencyScan === undefined && record.exitCode === 0 &&
+        isPatchPilotCommand(record.command)) {
+      return { ...record, dependencyScan: { status: "UNKNOWN", scanConfidence: "unknown" } };
+    }
+    return record;
+  });
+  const evidence = checkCapturedOutputs(projectPath, missionId, options.currentRevision, scopedEvidence);
   const approvals = readApprovalRecords(missionDir);
   const quads = assemblePermissionQuads(
     loaded.snapshot.contract,

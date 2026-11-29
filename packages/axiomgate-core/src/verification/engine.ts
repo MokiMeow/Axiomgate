@@ -8,8 +8,11 @@ import { join, relative, resolve } from "node:path";
 
 import {
   EvidenceSchema,
+  UNKNOWN_EVIDENCE_REVISION,
   redactSensitiveText,
   redactSensitiveValue,
+  type DependencyScanConfidence,
+  type DependencyScanEvidence,
   type Evidence,
 } from "../evidence/index.js";
 import {
@@ -38,6 +41,7 @@ import {
   createVerificationPlan,
 } from "./planner.js";
 import { createVerificationRun } from "./run.js";
+import { persistVerificationRun } from "./findings-store.js";
 import {
   VerificationEventSchema,
   VerificationFindingSchema,
@@ -82,6 +86,7 @@ interface CheckOutcome {
   readonly reason: string;
   readonly results: readonly CommandResult[];
   readonly findings: readonly VerificationFinding[];
+  readonly dependencyScan?: DependencyScanEvidence;
 }
 
 export interface VerifyMissionOptions {
@@ -148,6 +153,16 @@ function executeNativeCheck(
   };
 }
 
+function patchPilotOutcome(
+  status: DependencyScanEvidence["status"],
+  result: CommandResult,
+  reason: string,
+  scanConfidence: DependencyScanConfidence = "unknown",
+  findings: readonly VerificationFinding[] = [],
+): CheckOutcome {
+  return { status, reason, results: [result], findings, dependencyScan: { status, scanConfidence } };
+}
+
 function executePatchPilotCheck(
   check: VerificationCheck,
   workspace: string,
@@ -158,14 +173,14 @@ function executePatchPilotCheck(
     timeoutMs: SCAN_TIMEOUT_MS,
   });
   if (result.status === "UNAVAILABLE") {
-    return { status: "UNKNOWN", reason: result.stderr || "PatchPilot is unavailable", results: [result], findings: [] };
+    return patchPilotOutcome("UNKNOWN", result, result.stderr || "PatchPilot is unavailable");
   }
   if (result.status === "TIMED_OUT") {
-    return { status: "BLOCKED", reason: "PatchPilot scan timed out", results: [result], findings: [] };
+    return patchPilotOutcome("BLOCKED", result, "PatchPilot scan timed out");
   }
   const parsed = parsePatchPilotOutput(result.stdout);
   if (parsed.status === "UNKNOWN") {
-    return { status: "UNKNOWN", reason: parsed.reason, results: [result], findings: [] };
+    return patchPilotOutcome("UNKNOWN", result, parsed.reason);
   }
   const findings = parsed.findings.map((finding) =>
     VerificationFindingSchema.parse({
@@ -179,26 +194,35 @@ function executePatchPilotCheck(
       checkId: check.id,
       criterionIds: check.criterionIds,
       title: `${finding.package}@${finding.version}: ${finding.advisory}`,
-      detail: `${finding.severity} ${finding.ecosystem} dependency finding; ${finding.reachabilityNote}`,
+      detail: [
+        `${finding.severity} ${finding.ecosystem} dependency finding.`,
+        finding.reachabilityNote,
+        finding.fixedVersion === undefined ? "" : `Producer-reported fixed version ${finding.fixedVersion} is unverified.`,
+      ].filter(Boolean).join(" "),
       severity: finding.severity,
       status: "validated",
       advisory: finding.advisory,
       ecosystem: finding.ecosystem,
       package: finding.package,
       version: finding.version,
-      fixedVersion: finding.fixedVersion,
+      ...(finding.fixedVersion === undefined ? {} : { fixedVersion: finding.fixedVersion }),
+      dependencyType: finding.dependencyType,
       reachability: finding.reachability,
     }),
   );
-  return {
-    status: findings.length > 0 ? "FAIL" : "PASS",
-    reason:
-      findings.length > 0
-        ? `PatchPilot ${parsed.scanner} reported ${findings.length} finding${findings.length === 1 ? "" : "s"}`
-        : `PatchPilot ${parsed.scanner} reported no findings`,
-    results: [result],
-    findings,
-  };
+  const confidence = parsed.scanConfidence;
+  const coverage = confidence === "lockfile" ? "lockfile coverage"
+    : confidence === "direct_manifest_only" ? "direct manifest dependencies only" : "unreported coverage";
+  if (findings.length > 0) {
+    return patchPilotOutcome("FAIL", result,
+      `PatchPilot ${parsed.scanner} reported ${findings.length} finding${findings.length === 1 ? "" : "s"} with ${coverage}`,
+      confidence, findings);
+  }
+  if (confidence !== "lockfile" || result.status !== "SUCCESS" || result.exitCode !== 0) {
+    return patchPilotOutcome("UNKNOWN", result,
+      `PatchPilot ${parsed.scanner} did not establish a successful clean lockfile scan (${coverage})`, confidence);
+  }
+  return patchPilotOutcome("PASS", result, `PatchPilot ${parsed.scanner} reported no findings with ${coverage}`, confidence);
 }
 
 function executeSecretCheck(
@@ -225,7 +249,7 @@ function executeSecretCheck(
           : scan.status === "FAILED"
             ? "gitleaks reported potential secrets"
             : `gitleaks completed with ${scan.status}`,
-      results: [version, scan],
+      results: [scan],
       findings: [],
     };
   }
@@ -269,6 +293,7 @@ function evidenceForResult(
   commit: string,
   capturedAt: string,
   outputRef: string,
+  checkMetadata: Pick<Evidence, "checkKind" | "dependencyScan">,
 ): Evidence {
   const output = outputText(result);
   return EvidenceSchema.parse({
@@ -278,6 +303,7 @@ function evidenceForResult(
     source: "command",
     command: commandText(result),
     exitCode: result.exitCode,
+    ...checkMetadata,
     outputHash: sha256(output),
     outputRef,
     capturedAt,
@@ -317,6 +343,8 @@ export function verifyMission(
   }
 
   const runner = options.runner ?? runCommand;
+  const revision = options.currentCommit ?? resolveCurrentCommit;
+  const commit = revision(workspace);
   const diffResult = runner("git", ["diff", "--no-ext-diff", "--binary", "HEAD", "--"], {
     cwd: workspace,
     timeoutMs: 30_000,
@@ -326,7 +354,6 @@ export function verifyMission(
     timeoutMs: 15_000,
   });
   const diff = diffResult.stdout;
-  const commit = (options.currentCommit ?? resolveCurrentCommit)(workspace);
   const plan = createVerificationPlan({
     contract: enforcement.snapshot.contract,
     workspace,
@@ -340,6 +367,9 @@ export function verifyMission(
     ...(options.runId === undefined ? {} : { id: options.runId }),
     ...(options.now === undefined ? {} : { now: options.now }),
   });
+  if (!/^[A-Za-z0-9_-]+$/u.test(run.id) || run.id.toLowerCase() === "findings") {
+    throw new Error("Verification run ID is not a supported file name");
+  }
   const verificationDir = join(missionDir, "verification");
   const outputDir = join(verificationDir, run.id);
   const eventsPath = join(missionDir, "events.jsonl");
@@ -352,6 +382,7 @@ export function verifyMission(
   const events: VerificationEvent[] = [...run.events];
 
   for (const check of run.checks) {
+    const before = revision(workspace);
     let outcome: CheckOutcome;
     if (check.kind === "git.diff") {
       outcome = {
@@ -379,6 +410,16 @@ export function verifyMission(
       };
     }
 
+    const after = revision(workspace);
+    const evidenceRevision = before === commit && after === commit
+      ? commit : UNKNOWN_EVIDENCE_REVISION;
+    if (outcome.status === "PASS" && evidenceRevision === UNKNOWN_EVIDENCE_REVISION) {
+      outcome = {
+        ...outcome,
+        status: "UNKNOWN",
+        reason: "Check ran, but its Git revision could not be established or changed during verification.",
+      };
+    }
     const checkEvidence: Evidence[] = [];
     for (const [index, result] of outcome.results.entries()) {
       const filename = `${check.id}_${index + 1}.log`;
@@ -389,9 +430,13 @@ export function verifyMission(
           result,
           criterionId,
           id,
-          commit,
+          evidenceRevision,
           (options.now ?? (() => new Date()))().toISOString(),
           relative(workspace, absoluteOutputPath).replaceAll("\\", "/"),
+          {
+            ...(outcome.dependencyScan === undefined ? {} : { dependencyScan: outcome.dependencyScan }),
+            ...(check.kind === "secret.scan" ? { checkKind: "secret.scan" } : {}),
+          },
         );
         evidence.push(item);
         checkEvidence.push(item);
@@ -404,6 +449,7 @@ export function verifyMission(
     const completed = {
       ...check,
       status: outcome.status,
+      ...(outcome.dependencyScan === undefined ? {} : { scanConfidence: outcome.dependencyScan.scanConfidence }),
       reason: safeReason,
       ...(checkEvidence.length > 0 ? { evidenceIds: checkEvidence.map((item) => item.id) } : {}),
       ...(safeFindings.length > 0 ? { findingIds: safeFindings.map((item) => item.id) } : {}),
@@ -435,7 +481,6 @@ export function verifyMission(
     findingCount: findings.length,
   });
   events.push(completion);
-  appendJsonLine(eventsPath, completion);
   run = VerificationRunSchema.parse({
     ...run,
     endedAt,
@@ -444,8 +489,7 @@ export function verifyMission(
     findings,
     events,
   });
-  mkdirSync(verificationDir, { recursive: true });
-  writeFileSync(join(verificationDir, `${run.id}.json`), `${JSON.stringify(run, null, 2)}\n`, "utf8");
-  writeFileSync(join(missionDir, "findings.json"), `${JSON.stringify(findings, null, 2)}\n`, "utf8");
+  persistVerificationRun(missionDir, run);
+  appendJsonLine(eventsPath, completion);
   return { run, evidence };
 }

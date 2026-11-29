@@ -2,6 +2,151 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H10. Preserve dependency scan scope in mission proof
+
+The existing pinned PatchPilot command is the dependency check boundary. The
+consumer dropped findings when their fixed version was null, inferred lack of
+use from transitive dependency status, and discarded coverage. It also recorded
+a raw subprocess exit code of zero as passing evidence when the interpreted
+scan outcome was unknown.
+
+Accept reported findings without a fix and preserve unknown reachability and
+coverage. Record the interpreted outcome beside the raw exit code. Only an
+explicit lockfile scan with successful execution and no findings establishes
+clean PatchPilot evidence. Known findings remain available on incomplete scans.
+Keep the pinned producer, scanner permissions and local mechanism unchanged.
+Rerun unscoped historical PatchPilot evidence for live proof. Historical
+standalone verification continues to read its original records.
+
+Test the real captured published output shape, current JSON output and the
+mission completion gate for incomplete and invalid outputs.
+[OSV affected range semantics](https://ossf.github.io/osv-schema/#affectedrangesevents-fields),
+[GitHub transitive dependency relationships](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph).
+
+## H9. Serialize local waiver publication
+
+The waiver file is a shared local decision record. Independent commands can
+both read the previous file and replace each other's decisions. A direct write
+can also leave partial JSON after interruption. Reuse the approval store's
+exclusive file lock and staged replacement for waiver updates. Take a fresh
+snapshot under the lock and retry short writer contention. If another process
+retains the lock, return a busy result so the operator can preserve its work.
+
+The persisted JSON, approval behavior and local authority stay compatible.
+Verify two processes recording different criteria and a failed publication
+that leaves committed bytes intact. The Windows local lock is based on
+exclusive creation. [Node filesystem flags](https://nodejs.org/docs/latest-v24.x/api/fs.html#file-system-flags).
+
+## H8. Bind live waivers to their reviewed scope
+
+The Evidence Gate applied saved waivers by criterion ID alone. A source or
+contract change could carry a prior local risk decision forward without review.
+Use the existing verified mission snapshot and Git evidence revision to bind
+each new waiver to the exact contract and revision. Keep stored waiver fields
+and allow an optional scope on historical receipts for offline compatibility.
+
+Live CLI status, generated receipts and MCP status must ignore older or stale
+waivers and explain why the criterion still needs proof. The local waiver
+command needs a known Git revision, and it uses the existing local actor
+attribution. Keep network, credentials and provider actions outside this
+change. Verify scope invalidation and reissue with the packaged CLI, and
+reject offline records that claim a waiver for another receipt scope.
+[GitHub stale review dismissal](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging)
+is a precedent for requiring review of newly changed content.
+
+## H7. Bind evidence to the observed Git worktree
+
+The completion gate previously labeled every dirty tree at one HEAD with the
+same revision. A tracked edit after a successful check could therefore reuse its
+evidence. The existing Git command runner can obtain stable machine-readable
+status and HEAD without changing the index. Use this in the verification,
+mission status and receipt paths. Keep the original commit IDs for clean trees.
+
+Hash Git's tracked change metadata and the observed changed files on disk. The
+fingerprint excludes application-owned runtime records and untracked generated
+receipt paths. Treat untracked input, changed private paths, conflicts, dirty submodules
+and unavailable Git metadata as unknown evidence scope. This keeps the gate
+closed without reading untracked files or known private files. No network,
+account, permissions or schema dependencies are needed.
+Verify tracked edits and staging with an actual disposable Git repository and
+check that old coarse evidence cannot close the live gate. Existing standalone
+receipts remain verifiable against their recorded revision and digest. Git's
+[porcelain status format](https://git-scm.com/docs/git-status#_porcelain_format_version_2)
+provides file modes, index identity and submodule state.
+
+## H6. Commit approval records atomically
+
+**Date:** 2026-11-29
+**Verdict:** Feasible within the canonical approval store.
+
+- The Environment Guard persists single-use approvals used by the CLI, local
+  dashboard, Telegram relay and hook. These records feed the Evidence Gate
+  after mission compilation, runway planning, governed execution and
+  verification through the existing PatchPilot adapter.
+- The review branch at `d3baa17` uses process-exclusive lock files, but
+  approval writes currently truncate and rewrite their canonical JSON path.
+  Replacement can prevent readers from observing partial approvals.
+- Use same-directory temporary files, flush them before replacement and keep
+  the existing per-record lock. Retry short Windows sharing conflicts.
+  [Microsoft file replacement](https://learn.microsoft.com/en-us/windows/win32/fileio/moving-and-replacing-files)
+  documents the sharing constraint.
+- Test failed replacement and simultaneous consumption by two local processes.
+  No schema migration or provider setup is needed. Lock recovery after a
+  process stops abruptly remains an operator concern.
+
+## H5. Use the latest evidence attempt for each check
+
+**Date:** 2026-11-29
+**Verdict:** Feasible in the shared Evidence Gate.
+
+- The Evidence Gate consumes revision-bound outcomes after mission planning,
+  runway checks, authority checks, governed execution, and verification. The
+  Verification Engine's published PatchPilot adapter remains its dependency
+  scanner. The current review branch at `0f1aac0` has the shared TypeScript
+  verdict engine, file-backed status, CLI and offline receipt verifier.
+- [GitHub check runs](https://docs.github.com/en/rest/checks/runs) expose the
+  latest check result separately from its history. AxiomGate currently lets a
+  prior successful attempt satisfy a criterion after the same check fails.
+- Group revision-matching records by source and command. Select the latest
+  capture for each group, with receipt order as the timestamp tie breaker.
+  Preserve independent checks and current revision rules. Exercise failed
+  reruns, recovery, timestamp ties, and offline receipt validation.
+- Use the existing core, Vitest and packed CLI tests with synthetic fixtures.
+  No schema change, migration, cloud access or new dependency is needed.
+
+## H4. Receipt reference and permission consistency
+
+**Date:** 2026-11-29
+**Verdict:** Feasible within offline receipt verification.
+
+- AxiomGate's Evidence Gate turns mission checks and permission records into an offline Build Receipt. It follows mission compilation, runway planning, identity and authority checks, Codex execution, and verification through the existing published PatchPilot adapter.
+- The review branch at `483cf13` has a TypeScript core, CLI, local dashboard, file-backed mission storage, and a receipt verifier used by both the CLI and MCP. Prior Node 24 proof passed 377 tests with one optional skip. Current verification is pending.
+- A receipt summarizes independently addressable evidence and approval records. [SLSA verification summaries](https://slsa.dev/spec/v1.2/verification_summary) bind verification claims to specific inputs. AxiomGate can check internal links before presenting a receipt as consistent.
+- Check evidence and criterion IDs, restrict evidence to the receipt mission, check action and approval links, and recompute permission totals. Select approval records by request ID when writing receipts. Preserve the schema and existing CLI. Verify fixture compatibility and rejection of internally inconsistent receipts in the core and freshly packed CLI.
+- This task needs only the repository checkout and synthetic fixtures. No provider access, signing credentials, external publication, or production data is required.
+
+## H3. Compare Build Receipts offline
+
+**Date:** 2026-11-29
+**Verdict:** Feasible within the Evidence Gate.
+
+- AxiomGate compiles a mission, plans Runway capacity, checks authority with Environment Guard, runs Codex, verifies results, and gates completion on evidence. The Verification Engine calls the published PatchPilot CLI. The Evidence Gate and its local receipts are implemented post-Build Week baseline work.
+- The clean review branch at `c6f581c` has a TypeScript CLI and core, a local dashboard, file-backed mission state, and a verified receipt loader. The previous local run passed 376 tests with one optional live skip. Current checks are pending.
+- Before-and-after summaries help reviewers understand changes without comparing Markdown manually. [Terraform JSON output](https://developer.hashicorp.com/terraform/internals/json-format) distinguishes prior and subsequent state and exposes changes for tooling. AxiomGate can reuse offline verification and derive the comparison from each contract and its criterion citations.
+- Add an offline comparator and a `receipt compare` command with human and JSON output. Reject mismatched missions or recorded repository remotes. Summarize outcomes and criterion definitions, waivers and cited evidence before and after. Preserve the receipt schema and existing commands. Verify changed, stable and incompatible pairs in the core and packed CLI. Reverting the change removes the command with no stored-state migration.
+- Use local Git, Node, Vitest, and the existing package harness. They need workspace access only and use synthetic fixtures. No live mission, publication, browser, credential or external write is needed.
+
+## H2. Exact receipt file verification
+
+**Date:** 2026-11-29
+**Verdict:** Feasible within the offline receipt surface.
+
+- AxiomGate compiles Codex work into a mission contract, plans capacity in Runway, checks authority in Environment Guard, runs the agent through Codex Runtime, checks results in the Verification Engine, and gates completion on admissible evidence. The Evidence Gate produces JSON and Markdown receipts. The published PatchPilot CLI provides dependency findings through the existing adapter. That integration and the implemented TypeScript workspace postdate the documentation-only Build Week baseline.
+- The clean `main` checkout at `1f3f1ce` has a bundled CLI, a loopback dashboard, flat-file mission state, core receipt tests and a documented Windows/Linux CI matrix. This assessment used Git and source inspection of the CLI router, core evidence files and tests, package manifests, Phase 5 and the accepted decisions. The historical CI result is documented in H1. Current test status is pending a local run.
+- The existing verifier checks receipt content and evidence-chain consistency. A trusted digest lets a reviewer separately confirm the identity of the whole file, including Markdown presentation and metadata. [SLSA artifact verification](https://slsa.dev/spec/v1.2/verifying-artifacts) uses the same distinction between artifact digest and other verification checks. The digest's distribution remains with the reviewer.
+- Reuse the normal file loader, receipt verification and bundled CLI. Use Node's SHA-256 on the exact bytes read, with a strict 64-digit hexadecimal boundary. Do not change the schema, serialized files, permissions, providers, dashboard or publisher identity handling. Receipt sizes remain bounded by the existing whole-file read, with one additional linear hashing pass. Tests cover matching, mismatched and malformed digests, existing receipt compatibility and the packaged CLI path. Revert the single scoped change to remove the optional feature.
+- Local deterministic tools are sufficient. Tests and build write only workspace outputs, and verification reads only explicitly selected fixture files. No authenticated provider, Codex mission, Telegram, deployment, browser session or external write is required. No open architecture choice blocks the local work.
+
 ## F3/F4
 
 **Date:** 2026-07-14
@@ -358,3 +503,88 @@ Sources: [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5),
 [Tinypool advisory](https://github.com/advisories/GHSA-85c8-ppgw-ccpr),
 [Vitest mocker advisory](https://github.com/advisories/GHSA-qxg6-89mg-rqv8), and
 [Vitest 4 migration](https://v4.vitest.dev/guide/migration.html).
+
+### H11 Keep deterministic findings when advisory reviews run
+
+The verification engine and advisory reviewer both write `findings.json`
+with different schemas. Advisory review can overwrite the deterministic array,
+making a receipt lose findings and the remediation command fail to read them.
+
+Give deterministic findings a dedicated atomic file next to verification run
+records. Keep the advisory compatibility path. Read validated completed run
+records when a historical mission lacks the dedicated file, then fall back to
+an older deterministic array if available. Publish verification files before
+recording their completion in the event stream. Exercise the mixed execution
+order with synthetic checks and local fixtures. The change needs no provider,
+new dependency or historical artifact rewrite. Existing completion logic still
+uses revision-bound evidence.
+
+Use the local filesystem publisher for state, Vitest for mixed-order fixtures
+and a freshly packed CLI for distribution verification. These mechanisms only
+operate within the local checkout or disposable fixture directories. The
+advisory fixture supplies a runner and needs no login, account access or
+provider request. Rollback is a local commit revert. Older versions can still
+read completed run archives.
+
+[Node filesystem publication primitives](https://nodejs.org/docs/latest-v24.x/api/fs.html#fsrenamesyncoldpath-newpath),
+[SLSA artifact and provenance matching](https://slsa.dev/spec/v1.2/verifying-artifacts).
+
+The installed integration check also found that changing the scanner launcher
+could bypass the interpreted dependency verdict. Use typed command evidence
+for modern scan classification and fall back to legacy command matching for
+older records. A later typed attempt supersedes an earlier one for the same
+criterion even if the launcher changes. Stored mission events are local
+operator state. A typed result does not establish receipt publisher identity.
+
+### H12 Archive exact receipt bytes
+
+Repeated receipt exports currently replace the file returned with the exact
+digest. An earlier digest can therefore appear broken even when no source
+evidence was edited. Preserve the latest output path and publish each exact
+document under its SHA-256 in the local, ignored AxiomGate state directory.
+Reuse the existing staged filesystem writer. Identical bytes may be reused,
+and different bytes at an existing archive path should stop publication.
+
+The CLI displays both paths and records the archive path in the evidence
+event. Use local Vitest and fresh tarball CLI checks to verify two versions and
+reject a mismatched archive. The mechanism uses only the project workspace
+and credentials are unnecessary. It requires no dependency, provider or
+receipt-format change. A local commit revert preserves existing archives.
+
+[OCI digest-based content references](https://github.com/opencontainers/image-spec/blob/v1.1.1/descriptor.md),
+[Node filesystem publication primitives](https://nodejs.org/docs/latest-v24.x/api/fs.html#fsrenamesyncoldpath-newpath).
+
+### H13 Keep dependency and secret checks scoped
+
+A combined criterion can currently credit a successful secret check to
+generic security evidence even when its dependency check failed. The
+secret checker also records the availability probe as proof, allowing a
+successful version command to cover a failing scan.
+
+Tag actual secret check results with their scope, including recognized
+historical scan commands when loading live proof. Omit version-only probes
+from the live proof table. Keep the event history
+and old offline receipts readable. Use local fixture commands for all
+producer outcomes and the packed CLI gates for distribution. No providers,
+credentials, external actions or extra packages are required.
+
+[in-toto predicate types](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md),
+[Gitleaks command and exit code documentation](https://github.com/gitleaks/gitleaks#usage).
+
+### H14 Verify local command output for live proof
+
+The verification engine records a digest beside each captured command log.
+Live mission status can currently credit the command after its log disappears
+or its bytes change. Check only command log references under the current
+mission's verification directory. Validate the path and file identity before
+reading bytes. Keep an unavailable latest result in the evidence table with
+an unknown verdict and a reason, so it still supersedes the earlier attempt.
+
+A previously issued receipt remains independently verifiable as a
+historical record. New receipts record the current artifact check outcome.
+Use ordinary local command fixtures, and confirm both behaviors with the
+fresh package. This adds no provider, network, or process permissions.
+
+[SLSA artifact provenance](https://slsa.dev/spec/v1.2/build-provenance),
+[in-toto content digests](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md),
+[Node filesystem metadata checks](https://nodejs.org/docs/latest-v24.x/api/fs.html#fslstatsyncpath-options).

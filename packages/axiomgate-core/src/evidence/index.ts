@@ -5,4 +5,5 @@ export * from "./waivers.js";
 export * from "./status.js";
 export * from "./receipt.js";
 export * from "./receipt-files.js";
+export * from "./receipt-comparison.js";
 export * from "./redaction.js";

@@ -70,6 +70,7 @@ describe("parsePatchPilotOutput", () => {
     expect(result.status).toBe("VALID");
     if (result.status === "VALID") {
       expect(result.scanner).toBe("osv-api");
+      expect(result.scanConfidence).toBe("unknown");
       expect(result.findings).toHaveLength(7);
       expect(result.findings[0]).toEqual({
         package: "lodash",
@@ -84,6 +85,21 @@ describe("parsePatchPilotOutput", () => {
           "Imported in first-party source - treat as reachable.",
       });
     }
+  });
+
+  it.each(["indirect", "transitive"])("keeps a finding with no fix and %s coverage signal", (reachability) => {
+    const finding = {
+      package: "fixture-package", ecosystem: "npm", currentVersion: "1.0.0",
+      fixedVersion: null, severity: "high", advisory: "fixture-advisory",
+      dependencyType: "transitive", reachability, reachabilityNote: "Transitive dependency remains in scope",
+    };
+    const result = parsePatchPilotOutput(JSON.stringify({
+      target: "fixture", scanner: "osv-scanner", scanConfidence: "lockfile", count: 1, findings: [finding],
+    }));
+    expect(result).toMatchObject({ status: "VALID", scanConfidence: "lockfile", findings: [
+      { package: "fixture-package", dependencyType: "transitive", reachability: "unknown" },
+    ] });
+    expect(result.findings[0]).not.toHaveProperty("fixedVersion");
   });
 
   it("returns UNKNOWN for malformed scan output instead of crashing", () => {

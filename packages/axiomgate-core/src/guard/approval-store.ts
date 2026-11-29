@@ -1,18 +1,15 @@
 import {
-  closeSync,
   existsSync,
   mkdirSync,
-  openSync,
   readFileSync,
   readdirSync,
-  rmSync,
-  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import { IsoDateTimeSchema } from "../mission/index.js";
+import { publishJsonFile, withExclusiveFileLock } from "../runtime/local-state-file.js";
 import { ActionRequestSchema, type ActionRequest } from "./action-request.js";
 import {
   ApprovalSchema,
@@ -93,11 +90,7 @@ function writeRecord(
   requestId: string,
   record: ApprovalRequestRecord,
 ): void {
-  writeFileSync(
-    recordPath(missionDir, requestId),
-    `${JSON.stringify(ApprovalRequestRecordSchema.parse(record), null, 2)}\n`,
-    "utf8",
-  );
+  publishJsonFile(recordPath(missionDir, requestId), ApprovalRequestRecordSchema.parse(record));
 }
 
 function withRecordLock<T>(
@@ -108,16 +101,7 @@ function withRecordLock<T>(
   assertRequestId(requestId);
   mkdirSync(approvalsDirectory(missionDir), { recursive: true });
   const lockPath = join(approvalsDirectory(missionDir), `${requestId}.lock`);
-  let descriptor: number | undefined;
-  try {
-    descriptor = openSync(lockPath, "wx");
-    return operation();
-  } finally {
-    if (descriptor !== undefined) {
-      closeSync(descriptor);
-      rmSync(lockPath, { force: true });
-    }
-  }
+  return withExclusiveFileLock(lockPath, operation);
 }
 
 function rejectionReason(error: unknown): string {
@@ -159,16 +143,14 @@ export function createApprovalRequest(
   reasons: readonly string[],
   options: CreateApprovalOptions = {},
 ): ApprovalRequestRecord {
-  assertRequestId(request.id);
-  mkdirSync(approvalsDirectory(missionDir), { recursive: true });
   const path = recordPath(missionDir, request.id);
   const now = (options.now ?? (() => new Date()))();
   const ttlMs = options.ttlMs ?? DEFAULT_APPROVAL_TTL_MS;
   if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
     throw new Error("approval TTL must be positive");
   }
-  if (existsSync(path)) {
-    return withRecordLock(missionDir, request.id, () => {
+  return withRecordLock(missionDir, request.id, () => {
+    if (existsSync(path)) {
       const existing = readRecord(missionDir, request.id);
       const active = Date.parse(existing.expiresAt) > now.getTime();
       const isReusable =
@@ -181,26 +163,11 @@ export function createApprovalRequest(
         return existing;
       }
 
-      const renewed = pendingRecord(request, reasons, now, ttlMs, options);
-      writeRecord(missionDir, request.id, renewed);
-      return renewed;
-    });
-  }
-
-  const record = pendingRecord(request, reasons, now, ttlMs, options);
-
-  try {
-    writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
-      encoding: "utf8",
-      flag: "wx",
-    });
-    return record;
-  } catch (error) {
-    if (existsSync(path)) {
-      return readRecord(missionDir, request.id);
     }
-    throw error;
-  }
+    const record = pendingRecord(request, reasons, now, ttlMs, options);
+    writeRecord(missionDir, request.id, record);
+    return record;
+  });
 }
 
 export function listPending(

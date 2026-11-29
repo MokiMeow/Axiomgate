@@ -1,23 +1,31 @@
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   assemblePermissionQuads,
   completionGate,
   computeCriterionVerdict,
   createMission,
+  currentCommit,
   loadMissionStatus,
   readWaivers,
   recordWaiver,
+  UNKNOWN_EVIDENCE_REVISION,
   type Evidence,
   type HookDecisionEvent,
   type IdentityReport,
   type MissionContract,
   type Waiver,
 } from "../src/index.js";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, renameSync: vi.fn(actual.renameSync) };
+});
 
 const HASH = `sha256:${"a".repeat(64)}` as const;
 
@@ -76,6 +84,62 @@ function evidence(overrides: Partial<Evidence> = {}): Evidence {
 }
 
 describe("computeCriterionVerdict", () => {
+  it("refuses evidence tagged with an unavailable revision", () => {
+    expect(computeCriterionVerdict(criterion, [evidence({
+      freshForCommit: UNKNOWN_EVIDENCE_REVISION,
+    })], UNKNOWN_EVIDENCE_REVISION)).toMatchObject({ verdict: "UNKNOWN", evidenceIds: [] });
+  });
+
+  it("uses the latest captured attempt for a check even when records arrive out of order", () => {
+    const failed = evidence({ id: "ev_failed", capturedAt: "2026-07-15T18:10:00.000Z", exitCode: 1 });
+    expect(computeCriterionVerdict(criterion, [failed, evidence()], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "FAIL", evidenceIds: ["ev_failed"] });
+    const recovered = evidence({ id: "ev_recovered", capturedAt: "2026-07-15T18:20:00.000Z" });
+    expect(computeCriterionVerdict(criterion, [failed, recovered, evidence()], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "PASS", evidenceIds: ["ev_recovered"] });
+  });
+
+  it("uses the latest typed dependency scan across launcher names", () => {
+    const scanCriterion = { ...criterion, evidenceTypes: ["dependency_scan"] };
+    const passed = evidence({
+      command: "npx patchpilot-cli@0.1.3 scan . --json",
+      dependencyScan: { status: "PASS", scanConfidence: "lockfile" },
+    });
+    const partial = evidence({
+      id: "ev_partial", command: "node local-dependency-runner.mjs",
+      capturedAt: "2026-07-15T18:10:00.000Z",
+      dependencyScan: { status: "UNKNOWN", scanConfidence: "direct_manifest_only" },
+    });
+    expect(computeCriterionVerdict(scanCriterion, [partial, passed], "WORKTREE:abc123")).toMatchObject({
+      verdict: "UNKNOWN", evidenceIds: ["ev_partial"],
+      reasons: ["PatchPilot covered only direct manifest dependencies for dependency_scan"],
+    });
+    expect(computeCriterionVerdict(scanCriterion, [{ ...passed, source: "api" }], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "UNKNOWN" });
+    expect(computeCriterionVerdict(criterion, [{ ...passed, command: "node test/launcher.mjs" }], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "UNVERIFIED" });
+  });
+
+  it("requires dependency proof even when only the scoped secret check ran", () => {
+    const combined = { ...criterion, evidenceTypes: ["security_scan", "secret_scan"] };
+    const secret = evidence({ command: "node local-scanner.mjs", checkKind: "secret.scan" });
+    expect(computeCriterionVerdict(combined, [secret], "WORKTREE:abc123")).toMatchObject({
+      verdict: "UNVERIFIED", missingEvidenceTypes: ["security_scan"],
+    });
+    expect(computeCriterionVerdict({ ...criterion, evidenceTypes: ["secret_scan"] }, [
+      { ...secret, source: "api", command: "gitleaks detect --source ." },
+    ], "WORKTREE:abc123")).toMatchObject({ verdict: "UNVERIFIED" });
+  });
+
+  it("uses the later record for timestamp ties and keeps independent check commands", () => {
+    const blocked = evidence({ id: "ev_blocked", exitCode: 124 });
+    expect(computeCriterionVerdict(criterion, [evidence(), blocked], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "BLOCKED", evidenceIds: ["ev_blocked"] });
+    const independent = evidence({ id: "ev_integration", command: "npm run test:integration" });
+    expect(computeCriterionVerdict(criterion, [evidence(), blocked, independent], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "PASS", evidenceIds: ["ev_integration"] });
+  });
+
   it("passes only when every required evidence type has fresh admissible success", () => {
     expect(
       computeCriterionVerdict(criterion, [evidence()], "WORKTREE:abc123"),
@@ -192,6 +256,12 @@ describe("waiver persistence", () => {
   it("records an attributed waiver only for a mission criterion", () => {
     const workspace = mkdtempSync(join(tmpdir(), "axiomgate-waiver-"));
     try {
+      const git = (...args: string[]) => execFileSync("git", [
+        "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "-c", "commit.gpgSign=false", "-c", `core.hooksPath=${join(workspace, "no-hooks")}`, ...args,
+      ], { cwd: workspace, stdio: "ignore" });
+      git("init", "-q");
+      git("commit", "--allow-empty", "-qm", "Synthetic baseline");
       const created = createMission(
         workspace,
         { objective: "Exercise waiver persistence" },
@@ -218,6 +288,20 @@ describe("waiver persistence", () => {
       );
 
       expect(readWaivers(created.missionDir)).toEqual([waiver]);
+      expect(waiver.scope).toEqual({ revision: currentCommit(workspace), contractHash: created.contract.hash });
+      const waiverPath = join(created.missionDir, "waivers.json");
+      const saved = readFileSync(waiverPath, "utf8");
+      const nextDecision = {
+        criterionId, reason: "Reconsidered local scope", approver: "fixture-reviewer", riskAccepted: "Fixture risk",
+      };
+      vi.mocked(renameSync).mockImplementationOnce(() => { throw new Error("fixture publication failure"); });
+      expect(() => recordWaiver(workspace, "msn_waiver", nextDecision)).toThrow("fixture publication failure");
+      expect(readFileSync(waiverPath, "utf8")).toBe(saved);
+      writeFileSync(`${waiverPath}.lock`, "", "utf8");
+      expect(() => recordWaiver(workspace, "msn_waiver", nextDecision)).toThrow("Waiver store is busy");
+      expect(readWaivers(created.missionDir)).toEqual([waiver]);
+      rmSync(`${waiverPath}.lock`);
+      expect(recordWaiver(workspace, "msn_waiver", nextDecision).reason).toBe(nextDecision.reason);
       expect(() =>
         recordWaiver(workspace, "msn_waiver", {
           criterionId: "not-a-criterion",
@@ -227,6 +311,7 @@ describe("waiver persistence", () => {
         }),
       ).toThrow(/criterion/u);
     } finally {
+      vi.mocked(renameSync).mockReset();
       rmSync(workspace, { recursive: true, force: true });
     }
   });
@@ -257,7 +342,10 @@ describe("loadMissionStatus", () => {
       );
       const records = [
         evidence({ id: "ev_test", missionId: "msn_status", criterionId: "c_test" }),
-        evidence({ id: "ev_scan", missionId: "msn_status", criterionId: "c_scan", command: "npx patchpilot scan ." }),
+        evidence({
+          id: "ev_scan", missionId: "msn_status", criterionId: "c_scan", command: "npx patchpilot scan .",
+          dependencyScan: { status: "PASS", scanConfidence: "lockfile" },
+        }),
         evidence({ id: "ev_secret", missionId: "msn_status", criterionId: "c_secret", command: "builtin-secret-scan --diff" }),
       ];
       for (const record of records) {
@@ -314,6 +402,7 @@ describe("completionGate", () => {
       approver: "mokimeow",
       riskAccepted: "Regression risk accepted for demo fixture",
       ts: "2026-07-15T18:01:00.000Z",
+      scope: { revision: "WORKTREE:abc123", contractHash: mission.hash },
     };
     expect(
       completionGate(mission, [], "WORKTREE:abc123", { waivers: [waiver] }),
@@ -322,6 +411,16 @@ describe("completionGate", () => {
       criteria: [{ criterionId: criterion.id, verdict: "WAIVED", waiver }],
       waivers: [waiver],
     });
+    for (const [contract, revision] of [
+      [mission, "WORKTREE:new-revision"],
+      [{ ...mission, hash: `sha256:${"b".repeat(64)}` as const }, "WORKTREE:abc123"],
+    ] as const) {
+      expect(completionGate(contract, [], revision, { waivers: [waiver] })).toMatchObject({
+        outcome: "INCOMPLETE", waivers: [], criteria: [{ verdict: "UNVERIFIED" }],
+      });
+    }
+    const { scope: _scope, ...legacy } = waiver;
+    expect(completionGate(mission, [], "WORKTREE:abc123", { waivers: [legacy] }).outcome).toBe("INCOMPLETE");
   });
 
   it("flags applied actions that lack post-action observation", () => {

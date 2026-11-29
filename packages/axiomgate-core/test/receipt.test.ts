@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -11,6 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildEvidenceChain,
+  compareReceiptFiles,
   completionGate,
   createBuildReceipt,
   createMission,
@@ -20,6 +23,8 @@ import {
   renderReceiptMarkdown,
   verifyBuildReceipt,
   verifyReceiptDocument,
+  verifyReceiptFile,
+  writeMissionReceipt,
   type BuildReceipt,
   type Evidence,
   type IdentityReport,
@@ -83,8 +88,11 @@ function evidence(id = "ev_test"): Evidence {
   };
 }
 
-function receipt(records: Evidence[] = [evidence()]): BuildReceipt {
-  const mission = contract();
+function receipt(
+  records: Evidence[] = [evidence()],
+  mission = contract(),
+  options?: Parameters<typeof completionGate>[3],
+): BuildReceipt {
   return createBuildReceipt({
     contract: mission,
     repo: {
@@ -107,7 +115,7 @@ function receipt(records: Evidence[] = [evidence()]): BuildReceipt {
       sourceLabels: { actual: "observed" },
     },
     actions: [],
-    gate: completionGate(mission, records, REVISION),
+    gate: completionGate(mission, records, REVISION, options),
     findings: [],
     evidence: records,
     limitations: [],
@@ -116,6 +124,25 @@ function receipt(records: Evidence[] = [evidence()]): BuildReceipt {
 }
 
 describe("Build Receipt projection", () => {
+  it("verifies legacy waivers offline and rejects a changed bound scope", () => {
+    const mission = contract();
+    const waiver = {
+      criterionId: "criterion_test",
+      reason: "Fixture review",
+      approver: "reviewer",
+      riskAccepted: "Fixture risk accepted",
+      ts: "2026-07-15T18:00:00.000Z",
+    };
+    const historic = receipt([], mission, { waivers: [waiver], allowLegacyUnboundWaivers: true });
+    expect(historic.outcome).toBe("COMPLETE");
+    expect(verifyBuildReceipt(historic).valid).toBe(true);
+
+    const bound = { ...waiver, scope: { revision: REVISION, contractHash: mission.hash } };
+    const current = receipt([], mission, { waivers: [bound] });
+    expect(verifyBuildReceipt(current).valid).toBe(true);
+    expect(verifyBuildReceipt({ ...current, waivers: [{ ...bound, scope: { ...bound.scope, revision: "other" } }] }))
+      .toMatchObject({ valid: false, errors: expect.arrayContaining(["A waiver refers to a different revision or mission contract"]) });
+  });
   it("is deterministic for identical stored inputs and contains no model finding prose", () => {
     const first = receipt();
     expect(receipt()).toEqual(first);
@@ -185,9 +212,47 @@ describe("Build Receipt projection", () => {
 
       const first = generateReceipt(workspace, created.contract.id, options);
       expect(generateReceipt(workspace, created.contract.id, options)).toEqual(first);
-      expect(first.outcome).toBe("COMPLETE");
+      expect(first.outcome).toBe("INCOMPLETE");
+      expect(first.evidenceRecords.find(({ record }) => record.id === "ev_scan")?.record).toMatchObject({
+        exitCode: 0, dependencyScan: { status: "UNKNOWN", scanConfidence: "unknown" },
+      });
+      expect(verifyBuildReceipt(first).valid).toBe(true);
       expect(first.findings).toEqual([]);
       expect(JSON.stringify(first)).not.toContain("model said this is fine");
+      const before = writeMissionReceipt(workspace, created.contract.id, "json", options);
+      expect(before.receipt).toEqual(first);
+
+      appendFileSync(join(created.missionDir, "events.jsonl"), `${JSON.stringify({
+        ...stored[1], id: "ev_scan_rerun", capturedAt: "2026-07-15T18:01:00.000Z",
+        dependencyScan: { status: "PASS", scanConfidence: "lockfile" },
+      })}\n`, "utf8");
+      const rerun = generateReceipt(workspace, created.contract.id, options);
+      expect(rerun.outcome).toBe("COMPLETE");
+      expect(verifyBuildReceipt(rerun).valid).toBe(true);
+
+      const after = writeMissionReceipt(workspace, created.contract.id, "json", options);
+      expect(after.path).toBe(before.path);
+      expect(after.archivePath).not.toBe(before.archivePath);
+      expect(verifyReceiptFile(before.archivePath, before.sha256)).toMatchObject({ valid: true });
+      expect(verifyReceiptFile(after.archivePath, after.sha256)).toMatchObject({ valid: true });
+      expect(verifyReceiptFile(after.path, after.sha256)).toMatchObject({ valid: true });
+      expect(compareReceiptFiles(before.archivePath, after.archivePath)).toMatchObject({
+        baseline: { outcome: "INCOMPLETE" },
+        candidate: { outcome: "COMPLETE" },
+      });
+      const markdown = writeMissionReceipt(workspace, created.contract.id, "md", options);
+      expect(markdown.archivePath).toMatch(/\.md$/u);
+      expect(verifyReceiptFile(markdown.archivePath, markdown.sha256)).toMatchObject({ valid: true });
+      expect(writeMissionReceipt(workspace, created.contract.id, "json", options).archivePath)
+        .toBe(after.archivePath);
+      expect(readFileSync(join(created.missionDir, "events.jsonl"), "utf8"))
+        .toContain(JSON.stringify({ outputRef: before.archivePath }).slice(1, -1));
+
+      writeFileSync(after.archivePath, "manually edited archived bytes", "utf8");
+      expect(() => writeMissionReceipt(workspace, created.contract.id, "json", options))
+        .toThrow("Existing receipt archive differs");
+      expect(readFileSync(after.archivePath, "utf8")).toBe("manually edited archived bytes");
+      expect(verifyReceiptFile(after.path, after.sha256)).toMatchObject({ valid: true });
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }
@@ -216,6 +281,174 @@ describe("Build Receipt projection", () => {
 });
 
 describe("evidence chain and offline receipt verification", () => {
+  it("reads historical receipts whose successful scan predated coverage signals", () => {
+    const mission = contract();
+    mission.acceptanceCriteria[0]!.evidenceTypes = ["dependency_scan"];
+    mission.hash = hashContract(mission);
+    const legacy = { ...evidence(), command: "npx patchpilot-cli@0.1.3 scan . --json" };
+    const historical = receipt([legacy], mission, { allowLegacyUnscopedDependencyEvidence: true });
+    expect(historical.outcome).toBe("COMPLETE");
+    expect(verifyBuildReceipt(historical).valid).toBe(true);
+  });
+
+  it("rejects a current receipt claiming clean dependency proof from direct-only coverage", () => {
+    const mission = contract();
+    mission.acceptanceCriteria[0]!.evidenceTypes = ["dependency_scan"];
+    mission.hash = hashContract(mission);
+    const record = {
+      ...evidence(), command: "npx patchpilot-cli@0.1.3 scan . --json",
+      dependencyScan: { status: "PASS", scanConfidence: "direct_manifest_only" } as const,
+    };
+    const current = receipt([record], mission);
+    expect(current.outcome).toBe("INCOMPLETE");
+    expect(verifyBuildReceipt(current).valid).toBe(true);
+    current.criteria[0]!.verdict = "PASS";
+    current.outcome = "COMPLETE";
+    expect(verifyBuildReceipt(current).valid).toBe(false);
+  });
+
+  it("preserves offline verification of historical secret discovery records", () => {
+    const mission = contract();
+    mission.acceptanceCriteria[0]!.evidenceTypes = ["secret_scan"];
+    mission.hash = hashContract(mission);
+    const historical = receipt([{ ...evidence(), command: "gitleaks version" }], mission);
+    expect(historical.outcome).toBe("COMPLETE");
+    expect(verifyBuildReceipt(historical).valid).toBe(true);
+  });
+
+  it("retains offline interpretation of older receipts before secret scope was recorded", () => {
+    const mission = contract();
+    mission.acceptanceCriteria[0]!.evidenceTypes = ["security_scan", "secret_scan"];
+    mission.hash = hashContract(mission);
+    const earlier = receipt([
+      { ...evidence(), command: "npx patchpilot-cli@0.1.3 scan . --json",
+        dependencyScan: { status: "UNKNOWN", scanConfidence: "direct_manifest_only" } },
+      { ...evidence("ev_legacy_gitleaks"), command: "gitleaks detect --source ." },
+    ], mission);
+    expect(earlier.outcome).toBe("COMPLETE");
+    expect(verifyBuildReceipt(earlier).valid).toBe(true);
+  });
+
+  it("rejects a passing receipt when a later attempt of the same check failed", () => {
+    const rerun = { ...evidence(), id: "ev_failed_rerun", exitCode: 1, capturedAt: "2026-07-15T18:03:00.000Z" };
+    const receiptWithRerun = receipt([evidence(), rerun]);
+    expect(receiptWithRerun.outcome).toBe("INCOMPLETE");
+    expect(verifyBuildReceipt(receiptWithRerun).valid).toBe(true);
+    receiptWithRerun.outcome = "COMPLETE";
+    receiptWithRerun.criteria[0]!.verdict = "PASS";
+    expect(verifyBuildReceipt(receiptWithRerun).valid).toBe(false);
+  });
+
+  it("requires evidence IDs to be unique and scoped to the receipt mission", () => {
+    expect(verifyBuildReceipt(receipt([evidence(), evidence()]))).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining(["Evidence IDs are duplicated"]),
+    });
+    const unrelated = { ...evidence(), missionId: "another_mission" };
+    expect(verifyBuildReceipt(receipt([unrelated]))).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining(["Evidence contains a different mission ID"]),
+    });
+  });
+
+  it("checks embedded approval bindings and recomputes permission totals", () => {
+    const result = receipt();
+    result.permissionQuad = { requested: "1/1", approved: "0/1", applied: "0/1", observed: "0/1" };
+    result.actions.push({
+      request: {
+        id: "request_fixture", missionId: result.missionId, semanticAction: "pull_request.create", mechanism: "cli",
+        target: { type: "github", owner: "fixture", repo: "repo", verifiedOwnership: true },
+        identity: { githubLogin: "reviewer", source: "fixture" },
+        rawCommandHash: HASH_A, intentBoundaryRequired: "PUBLISH", risk: "high", rollback: "Close the PR",
+        decision: "AWAITING_APPROVAL", requestedAt: "2026-07-15T18:00:00.000Z", expiresAt: "2026-07-15T19:00:00.000Z",
+      },
+      approval: {
+        id: "approval_fixture", actionRequestId: "request_fixture", boundCommandHash: HASH_A, surface: "cli",
+        approver: "reviewer", singleUse: true, grantedAt: "2026-07-15T18:00:00.000Z", expiresAt: "2026-07-15T19:00:00.000Z", consumedAt: null,
+      },
+      permissionQuad: {
+        actionRequestId: "request_fixture", semanticAction: "pull_request.create", commandHash: HASH_A,
+        requested: true, approved: false, applied: false, observed: false, mismatch: false, reasons: [],
+      },
+    });
+    expect(verifyBuildReceipt(result).valid).toBe(true);
+    result.actions[0]!.approval!.boundCommandHash = HASH_B;
+    result.permissionQuad.applied = "1/1";
+    expect(verifyBuildReceipt(result)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining(["Action record 1 has an inconsistent approval binding", "Permission summary does not match the action records"]),
+    });
+  });
+
+  it("compares verified JSON and Markdown receipts from the same mission", () => {
+    const directory = mkdtempSync(join(tmpdir(), "axiomgate-receipt-compare-"));
+    const baseline = join(directory, "baseline.json");
+    const candidate = join(directory, "candidate.md");
+    try {
+      writeFileSync(baseline, JSON.stringify(receipt([])), "utf8");
+      writeFileSync(candidate, renderReceiptMarkdown(receipt()), "utf8");
+      expect(compareReceiptFiles(baseline, candidate)).toMatchObject({
+        baseline: { outcome: "INCOMPLETE" },
+        candidate: { outcome: "COMPLETE" },
+        changedCriteria: [{
+          id: "criterion_test", changes: ["verdict", "evidence"],
+          before: { verdict: "UNVERIFIED", evidence: [] },
+          after: { verdict: "PASS", evidence: [{ id: "ev_test" }] },
+        }],
+      });
+      expect(compareReceiptFiles(candidate, candidate).changedCriteria).toEqual([]);
+      const revisedContract = contract();
+      revisedContract.acceptanceCriteria[0]!.statement = "Integration tests pass";
+      revisedContract.hash = hashContract(revisedContract);
+      const waiver = {
+        criterionId: "criterion_test",
+        reason: "Fixture waiver",
+        approver: "reviewer",
+        riskAccepted: "Integration coverage deferred",
+        ts: "2026-07-15T18:00:00.000Z",
+        scope: { revision: REVISION, contractHash: revisedContract.hash },
+      };
+      writeFileSync(candidate, renderReceiptMarkdown(receipt([], revisedContract, { waivers: [waiver] })), "utf8");
+      expect(compareReceiptFiles(baseline, candidate).changedCriteria).toMatchObject([{
+        changes: ["definition", "verdict", "waiver"],
+        after: { definition: { statement: "Integration tests pass" }, verdict: "WAIVED", waivers: [waiver] },
+      }]);
+      const differentRepo = receipt();
+      differentRepo.repo.remote = "https://example.invalid/unrelated.git";
+      writeFileSync(baseline, JSON.stringify(differentRepo), "utf8");
+      expect(() => compareReceiptFiles(baseline, candidate)).toThrow("same mission and repository");
+      differentRepo.contractHash = HASH_B;
+      writeFileSync(baseline, JSON.stringify(differentRepo), "utf8");
+      expect(() => compareReceiptFiles(baseline, candidate)).toThrow("Baseline receipt failed verification");
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+  it("compares the exact receipt bytes to an independently supplied digest", () => {
+    const directory = mkdtempSync(join(tmpdir(), "axiomgate-receipt-digest-"));
+    const path = join(directory, "receipt.md");
+    const document = renderReceiptMarkdown(receipt());
+    const expected = createHash("sha256").update(document).digest("hex");
+    try {
+      writeFileSync(path, document, "utf8");
+      expect(verifyReceiptFile(path, expected.toUpperCase())).toMatchObject({
+        valid: true,
+        sha256: expected,
+        checks: expect.arrayContaining(["expected file SHA-256"]),
+      });
+      expect(() => verifyReceiptFile(path, "invalid")).toThrow("64 hexadecimal digits");
+
+      appendFileSync(path, "\n");
+      expect(verifyReceiptFile(path).valid).toBe(true);
+      expect(verifyReceiptFile(path, expected)).toMatchObject({
+        valid: false,
+        errors: ["Receipt file SHA-256 does not match the expected digest"],
+      });
+    } finally {
+      rmSync(path, { force: true });
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
   it("rejects a byte-flipped evidence record", () => {
     const value = structuredClone(receipt());
     value.evidenceRecords[0]!.record.outputHash =

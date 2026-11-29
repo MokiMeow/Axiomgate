@@ -29,6 +29,36 @@ A mission is complete only when every required criterion is:
 
 UNKNOWN and BLOCKED are not PASS.
 
+Live verification identifies a clean source tree by its Git commit. A dirty
+tree also records a SHA-256 fingerprint of its Git-visible tracked edits and
+index state. A check must observe the same revision before and after it runs.
+Stage intended new files before verifying. If Git cannot describe the revision,
+or there are untracked inputs, conflicted changes, changed private paths or
+dirty submodules, the gate stays unknown. The reader handles up to 32 MiB of
+changed files before requiring a commit.
+
+Git-ignored inputs, files hidden by index flags, local `.axiomgate` state and
+untracked generated receipts are outside this evidence scope. The check uses
+before-and-after observations.
+Keep the working tree still throughout a check for reliable results. Rerun live
+checks captured with the earlier coarse dirty-tree marker. Existing receipts
+remain verifiable offline against the revision they recorded.
+
+A waiver includes its attributed decision, reason, accepted risk, Git revision
+and mission contract hash. The live gate uses it only for that scope. Rerun
+`mission waive` after reviewing subsequent changes if the risk is still
+acceptable. Offline verification accepts historical unbound waivers without
+a revision claim. Keep the trusted file digest as part of the archive.
+
+The pinned PatchPilot integration accepts published output and current
+findings that omit a fixed version. A finding with an observed import has a
+reachability signal. A transitive dependency relationship by itself leaves
+reachability unknown. The gate records actual scanner exit codes alongside its
+coverage and interpreted outcome. Known findings remain visible on incomplete
+scans. Clean output needs explicit lockfile coverage to count as passing.
+Rerun old unscoped PatchPilot checks before using them in a live mission. An
+earlier standalone receipt preserves the meaning of its own saved records.
+
 ## Human Review Map
 
 Prioritize human attention using:
@@ -89,6 +119,25 @@ Formats:
 - JSON (core);
 - Markdown (core);
 - HTML (post-hackathon).
+
+### Retain a receipt for comparison
+
+`axiomgate mission receipt <id> --format json` prints the latest view, its local
+archive path and the SHA-256 of the exported bytes. The latest view stays at
+`evidence/<id>-receipt.json` and changes on the next export. The archive is stored
+under `.axiomgate/receipts/` by digest, so later exports preserve the earlier file.
+
+Save the printed archive path and digest together. Use them to check those exact
+bytes and compare two exports for the same mission and repository.
+
+```text
+axiomgate receipt verify <archive-path> --sha256 <digest>
+axiomgate receipt compare <earlier-archive> <later-archive>
+```
+
+The archive is local state and follows the project's retention practices.
+An exact digest verifies against a value the operator already trusts. It does
+not authenticate who produced the receipt.
 
 ## Integrity
 
