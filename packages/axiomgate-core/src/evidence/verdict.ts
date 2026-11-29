@@ -14,7 +14,7 @@ import {
   type Approval,
   type HookDecisionEvent,
 } from "../guard/index.js";
-import { EvidenceSchema, type Evidence } from "./evidence.js";
+import { EvidenceSchema, UNKNOWN_EVIDENCE_REVISION, type Evidence } from "./evidence.js";
 
 export const CriterionVerdictResultSchema = z.strictObject({
   criterionId: z.string().min(1),
@@ -105,6 +105,15 @@ export function computeCriterionVerdict(
   currentRevision: string,
 ): CriterionVerdictResult {
   const criterion = AcceptanceCriterionSchema.parse(criterionInput);
+  if (currentRevision === UNKNOWN_EVIDENCE_REVISION) {
+    return {
+      criterionId: criterion.id,
+      verdict: "UNKNOWN",
+      evidenceIds: [],
+      missingEvidenceTypes: criterion.evidenceTypes,
+      reasons: ["Git revision could not be established. Stage intended files or verify a clean commit."],
+    };
+  }
   const evidence = evidenceInputs.map((record) => EvidenceSchema.parse(record));
   const matching = evidence.filter(
     (record) =>
@@ -214,7 +223,7 @@ export function assemblePermissionQuads(
     const approved = policy?.decision === "ALLOW" ||
       (approval !== undefined && approval.consumedAt !== null);
     const applied = hook?.decision === "ALLOW";
-    const observed = hook !== undefined && evidence.some(
+    const observed = hook !== undefined && currentRevision !== UNKNOWN_EVIDENCE_REVISION && evidence.some(
       (record) =>
         record.missionId === mission.id &&
         record.freshForCommit === currentRevision &&
@@ -252,11 +261,12 @@ export function completionGate(
 ): CompletionGateResult {
   const mission = MissionContractSchema.parse(missionInput);
   const waivers = (options.waivers ?? []).map((value) => WaiverSchema.parse(value));
+  const applicableWaivers = currentRevision === UNKNOWN_EVIDENCE_REVISION ? [] : waivers;
   const permissionQuads = (options.permissionQuads ?? []).map((value) =>
     PermissionQuadSchema.parse(value),
   );
   const criteria = mission.acceptanceCriteria.map((criterion) => {
-    const waiver = waivers.find((candidate) => candidate.criterionId === criterion.id);
+    const waiver = applicableWaivers.find((candidate) => candidate.criterionId === criterion.id);
     const result = computeCriterionVerdict(criterion, evidence, currentRevision);
     return CriterionGateResultSchema.parse(
       waiver === undefined
@@ -280,7 +290,7 @@ export function completionGate(
         ? "COMPLETE"
         : "INCOMPLETE",
     criteria,
-    waivers,
+    waivers: applicableWaivers,
     permissionQuads,
     blockingReasons,
     permissionMismatches,

@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import {
   createMission,
   missionDirectory,
+  UNKNOWN_EVIDENCE_REVISION,
   verifyMission,
   type CommandRunner,
   type IdentityReport,
@@ -119,6 +120,22 @@ describe("verifyMission", () => {
         expect.objectContaining({ criterionId: "criterion_lockout", exitCode: 1 }),
       ]);
       expect(result.run.overall).toBe("FAIL");
+
+      let edited = false;
+      const drifted = verifyMission(workspace, "msn_verify_fanout", {
+        hookConfigOptions,
+        resolveIdentity: () => verificationIdentity("2026-07-16T01:01:00.000Z"),
+        runner: (command, args, options) => {
+          if (command === "npm" && args.join(" ") === "test") edited = true;
+          return runner(command, args, options);
+        },
+        currentCommit: () => edited ? "after-source-edit" : "before-source-edit",
+        checkKinds: ["target.test"],
+      });
+      expect(drifted.run.overall).toBe("UNKNOWN");
+      expect(drifted.evidence).toEqual([expect.objectContaining({
+        command: "npm test", exitCode: 0, freshForCommit: UNKNOWN_EVIDENCE_REVISION,
+      })]);
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }

@@ -12,6 +12,7 @@ import {
   loadMissionStatus,
   readWaivers,
   recordWaiver,
+  UNKNOWN_EVIDENCE_REVISION,
   type Evidence,
   type HookDecisionEvent,
   type IdentityReport,
@@ -76,6 +77,12 @@ function evidence(overrides: Partial<Evidence> = {}): Evidence {
 }
 
 describe("computeCriterionVerdict", () => {
+  it("refuses evidence tagged with an unavailable revision", () => {
+    expect(computeCriterionVerdict(criterion, [evidence({
+      freshForCommit: UNKNOWN_EVIDENCE_REVISION,
+    })], UNKNOWN_EVIDENCE_REVISION)).toMatchObject({ verdict: "UNKNOWN", evidenceIds: [] });
+  });
+
   it("uses the latest captured attempt for a check even when records arrive out of order", () => {
     const failed = evidence({ id: "ev_failed", capturedAt: "2026-07-15T18:10:00.000Z", exitCode: 1 });
     expect(computeCriterionVerdict(criterion, [failed, evidence()], "WORKTREE:abc123"))

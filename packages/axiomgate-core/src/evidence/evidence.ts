@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { IsoDateTimeSchema, Sha256Schema } from "../mission/index.js";
 
+export const UNKNOWN_EVIDENCE_REVISION = "WORKTREE:UNAVAILABLE";
+
 export const EvidenceSchema = z.strictObject({
   id: z.string().min(1),
   missionId: z.string().min(1),

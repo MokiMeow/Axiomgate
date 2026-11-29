@@ -101,6 +101,14 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   consume an approval.
   [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
 
+- [x] H7 Bind verification evidence to the observed Git revision. A tracked
+  edit should make prior live evidence stale. Verification must detect a
+  revision change across a check and fail closed for untracked inputs.
+  Node 24 passed 387 tests with one optional live skip. A fresh tarball
+  verified a local test result, rejected the later revision, and still
+  verified the saved receipt offline.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
 - [x] H4 Verify receipt evidence and criterion identity, action and approval
   references, and permission totals through the offline verifier.
   On Node 24, 379 tests passed with one optional live skip. The freshly

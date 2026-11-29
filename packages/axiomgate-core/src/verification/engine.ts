@@ -8,6 +8,7 @@ import { join, relative, resolve } from "node:path";
 
 import {
   EvidenceSchema,
+  UNKNOWN_EVIDENCE_REVISION,
   redactSensitiveText,
   redactSensitiveValue,
   type Evidence,
@@ -317,6 +318,8 @@ export function verifyMission(
   }
 
   const runner = options.runner ?? runCommand;
+  const revision = options.currentCommit ?? resolveCurrentCommit;
+  const commit = revision(workspace);
   const diffResult = runner("git", ["diff", "--no-ext-diff", "--binary", "HEAD", "--"], {
     cwd: workspace,
     timeoutMs: 30_000,
@@ -326,7 +329,6 @@ export function verifyMission(
     timeoutMs: 15_000,
   });
   const diff = diffResult.stdout;
-  const commit = (options.currentCommit ?? resolveCurrentCommit)(workspace);
   const plan = createVerificationPlan({
     contract: enforcement.snapshot.contract,
     workspace,
@@ -352,6 +354,7 @@ export function verifyMission(
   const events: VerificationEvent[] = [...run.events];
 
   for (const check of run.checks) {
+    const before = revision(workspace);
     let outcome: CheckOutcome;
     if (check.kind === "git.diff") {
       outcome = {
@@ -379,6 +382,16 @@ export function verifyMission(
       };
     }
 
+    const after = revision(workspace);
+    const evidenceRevision = before === commit && after === commit
+      ? commit : UNKNOWN_EVIDENCE_REVISION;
+    if (outcome.status === "PASS" && evidenceRevision === UNKNOWN_EVIDENCE_REVISION) {
+      outcome = {
+        ...outcome,
+        status: "UNKNOWN",
+        reason: "Check ran, but its Git revision could not be established or changed during verification.",
+      };
+    }
     const checkEvidence: Evidence[] = [];
     for (const [index, result] of outcome.results.entries()) {
       const filename = `${check.id}_${index + 1}.log`;
@@ -389,7 +402,7 @@ export function verifyMission(
           result,
           criterionId,
           id,
-          commit,
+          evidenceRevision,
           (options.now ?? (() => new Date()))().toISOString(),
           relative(workspace, absoluteOutputPath).replaceAll("\\", "/"),
         );

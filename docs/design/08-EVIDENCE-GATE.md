@@ -29,6 +29,20 @@ A mission is complete only when every required criterion is:
 
 UNKNOWN and BLOCKED are not PASS.
 
+Live verification identifies a clean source tree by its Git commit. A dirty
+tree also records a SHA-256 fingerprint of its Git-visible tracked edits and
+index state. A check must observe the same revision before and after it runs.
+Stage intended new files before verifying. If Git cannot describe the revision,
+or there are untracked inputs, conflicted changes, changed private paths or
+dirty submodules, the gate stays unknown. The reader handles up to 32 MiB of
+changed files before requiring a commit.
+
+Git-ignored files, local `.axiomgate` state and untracked generated receipts
+are outside this evidence scope. The check uses before-and-after observations.
+Keep the working tree still throughout a check for reliable results. Rerun live
+checks captured with the earlier coarse dirty-tree marker. Existing receipts
+remain verifiable offline against the revision they recorded.
+
 ## Human Review Map
 
 Prioritize human attention using:

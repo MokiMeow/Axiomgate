@@ -11,6 +11,9 @@ import { delimiter, join, resolve } from "node:path";
 
 import { z } from "zod";
 
+import { currentCommit } from "./git-revision.js";
+export { currentCommit } from "./git-revision.js";
+
 import {
   EvidenceSchema,
   redactSensitiveText,
@@ -165,19 +168,6 @@ export function isGitRepository(projectPath: string): boolean {
     cwd: projectPath,
   });
   return result.status === "SUCCESS" && result.stdout.trim() === "true";
-}
-
-export function currentCommit(projectPath: string): string {
-  const head = runCommand("git", ["rev-parse", "HEAD"], { cwd: projectPath });
-  if (head.status !== "SUCCESS") {
-    return "WORKTREE";
-  }
-  const status = runCommand("git", ["status", "--porcelain"], {
-    cwd: projectPath,
-  });
-  return status.status === "SUCCESS" && status.stdout.trim().length === 0
-    ? head.stdout.trim()
-    : `WORKTREE:${head.stdout.trim()}`;
 }
 
 export function resolveCodexLaunch(): CodexLaunch {

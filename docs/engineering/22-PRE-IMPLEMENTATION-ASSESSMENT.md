@@ -2,6 +2,26 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H7. Bind evidence to the observed Git worktree
+
+The completion gate previously labeled every dirty tree at one HEAD with the
+same revision. A tracked edit after a successful check could therefore reuse its
+evidence. The existing Git command runner can obtain stable machine-readable
+status and HEAD without changing the index. Use this in the verification,
+mission status and receipt paths. Keep the original commit IDs for clean trees.
+
+Hash Git's tracked change metadata and the observed changed files on disk. The
+fingerprint excludes application-owned runtime records and untracked generated
+receipt paths. Treat untracked input, changed private paths, conflicts, dirty submodules
+and unavailable Git metadata as unknown evidence scope. This keeps the gate
+closed without reading untracked files or known private files. No network,
+account, permissions or schema dependencies are needed.
+Verify tracked edits and staging with an actual disposable Git repository and
+check that old coarse evidence cannot close the live gate. Existing standalone
+receipts remain verifiable against their recorded revision and digest. Git's
+[porcelain status format](https://git-scm.com/docs/git-status#_porcelain_format_version_2)
+provides file modes, index identity and submodule state.
+
 ## H6. Commit approval records atomically
 
 **Date:** 2026-11-29

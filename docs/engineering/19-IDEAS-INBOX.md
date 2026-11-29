@@ -130,3 +130,17 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
   sharing conflicts receive a bounded retry.
 - Demo effect: the prior record survives a failed replacement.
 - Decision reference: task H6.
+
+## Accepted: Bind verification evidence to the observed Git revision
+
+- Date: 2026-11-29.
+- Problem: every set of local edits at one HEAD used the same revision marker.
+- Proposed behavior: fingerprint tracked edits and index state, and check the
+  revision before and after verification.
+- Product layer: Evidence Gate.
+- Prior art: [Git porcelain status v2](https://git-scm.com/docs/git-status#_porcelain_format_version_2).
+- Complexity and risk: keep clean SHA values and historical receipts. Live
+  checks with old dirty-tree markers must be rerun. Untracked files require
+  staging before verification.
+- Demo effect: editing a tracked source file makes earlier live evidence stale.
+- Decision reference: task H7.
