@@ -62,3 +62,19 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
   use same-origin JSON. The historical published release remains unchanged.
 - Recommendation: Accept under the user's research-first security improvement scope.
 - Decision reference: ADR-018 and task H1.
+
+## Accepted: Exact receipt file verification
+
+- Date: 2026-11-29.
+- Evidence: offline receipt verification checks the embedded payload, while
+  [SLSA artifact verification](https://slsa.dev/spec/v1.2/verifying-artifacts)
+  also checks the digest of the artifact in hand.
+- Proposed behavior: let reviewers give the existing CLI a trusted digest for
+  the whole receipt file, including its presentation.
+- Product layer: Evidence Gate.
+- Benefit: verify the file under review even when a change leaves its embedded
+  evidence internally consistent.
+- Complexity and risk: one optional CLI argument and a standard-library hash.
+  Trusted digest distribution remains the reviewer's responsibility.
+- Demo effect: optional credential-free check of the existing sample receipt.
+- Decision reference: task H2.

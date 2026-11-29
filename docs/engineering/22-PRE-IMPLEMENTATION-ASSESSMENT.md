@@ -2,6 +2,17 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H2. Exact receipt file verification
+
+**Date:** 2026-11-29
+**Verdict:** Feasible within the offline receipt surface.
+
+- AxiomGate compiles Codex work into a mission contract, plans capacity in Runway, checks authority in Environment Guard, runs the agent through Codex Runtime, checks results in the Verification Engine, and gates completion on admissible evidence. The Evidence Gate produces JSON and Markdown receipts. The published PatchPilot CLI provides dependency findings through the existing adapter. That integration and the implemented TypeScript workspace postdate the documentation-only Build Week baseline.
+- The clean `main` checkout at `1f3f1ce` has a bundled CLI, a loopback dashboard, flat-file mission state, core receipt tests and a documented Windows/Linux CI matrix. This assessment used Git and source inspection of the CLI router, core evidence files and tests, package manifests, Phase 5 and the accepted decisions. The historical CI result is documented in H1. Current test status is pending a local run.
+- The existing verifier checks receipt content and evidence-chain consistency. A trusted digest lets a reviewer separately confirm the identity of the whole file, including Markdown presentation and metadata. [SLSA artifact verification](https://slsa.dev/spec/v1.2/verifying-artifacts) uses the same distinction between artifact digest and other verification checks. The digest's distribution remains with the reviewer.
+- Reuse the normal file loader, receipt verification and bundled CLI. Use Node's SHA-256 on the exact bytes read, with a strict 64-digit hexadecimal boundary. Do not change the schema, serialized files, permissions, providers, dashboard or publisher identity handling. Receipt sizes remain bounded by the existing whole-file read, with one additional linear hashing pass. Tests cover matching, mismatched and malformed digests, existing receipt compatibility and the packaged CLI path. Revert the single scoped change to remove the optional feature.
+- Local deterministic tools are sufficient. Tests and build write only workspace outputs, and verification reads only explicitly selected fixture files. No authenticated provider, Codex mission, Telegram, deployment, browser session or external write is required. No open architecture choice blocks the local work.
+
 ## F3/F4
 
 **Date:** 2026-07-14

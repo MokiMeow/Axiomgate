@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   mkdtempSync,
@@ -20,6 +21,7 @@ import {
   renderReceiptMarkdown,
   verifyBuildReceipt,
   verifyReceiptDocument,
+  verifyReceiptFile,
   type BuildReceipt,
   type Evidence,
   type IdentityReport,
@@ -216,6 +218,31 @@ describe("Build Receipt projection", () => {
 });
 
 describe("evidence chain and offline receipt verification", () => {
+  it("compares the exact receipt bytes to an independently supplied digest", () => {
+    const directory = mkdtempSync(join(tmpdir(), "axiomgate-receipt-digest-"));
+    const path = join(directory, "receipt.md");
+    const document = renderReceiptMarkdown(receipt());
+    const expected = createHash("sha256").update(document).digest("hex");
+    try {
+      writeFileSync(path, document, "utf8");
+      expect(verifyReceiptFile(path, expected.toUpperCase())).toMatchObject({
+        valid: true,
+        sha256: expected,
+        checks: expect.arrayContaining(["expected file SHA-256"]),
+      });
+      expect(() => verifyReceiptFile(path, "invalid")).toThrow("64 hexadecimal digits");
+
+      appendFileSync(path, "\n");
+      expect(verifyReceiptFile(path).valid).toBe(true);
+      expect(verifyReceiptFile(path, expected)).toMatchObject({
+        valid: false,
+        errors: ["Receipt file SHA-256 does not match the expected digest"],
+      });
+    } finally {
+      rmSync(path, { force: true });
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
   it("rejects a byte-flipped evidence record", () => {
     const value = structuredClone(receipt());
     value.evidenceRecords[0]!.record.outputHash =

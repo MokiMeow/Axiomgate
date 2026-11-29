@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -189,23 +190,24 @@ export function generateReceipt(
 
 export type ReceiptFormat = "json" | "md";
 
+function receiptDigest(contents: string | Buffer): string {
+  return createHash("sha256").update(contents).digest("hex");
+}
+
 export function writeMissionReceipt(
   projectPath: string,
   missionId: string,
   format: ReceiptFormat,
   options: GenerateReceiptOptions,
-): { readonly path: string; readonly receipt: BuildReceipt } {
+): { readonly path: string; readonly receipt: BuildReceipt; readonly sha256: string } {
   const receipt = generateReceipt(projectPath, missionId, options);
   const directory = join(resolve(projectPath), "evidence");
   mkdirSync(directory, { recursive: true });
   const path = join(directory, `${missionId}-receipt.${format}`);
-  writeFileSync(
-    path,
-    format === "json"
-      ? `${stableStringify(receipt)}\n`
-      : renderReceiptMarkdown(receipt),
-    "utf8",
-  );
+  const contents = format === "json"
+    ? `${stableStringify(receipt)}\n`
+    : renderReceiptMarkdown(receipt);
+  writeFileSync(path, contents, "utf8");
   appendFileSync(
     join(missionDirectory(resolve(projectPath), missionId), "events.jsonl"),
     `${JSON.stringify({
@@ -220,9 +222,25 @@ export function writeMissionReceipt(
     })}\n`,
     "utf8",
   );
-  return { path, receipt };
+  return { path, receipt, sha256: receiptDigest(contents) };
 }
 
-export function verifyReceiptFile(path: string): ReceiptVerificationResult {
-  return verifyReceiptDocument(readFileSync(resolve(path), "utf8"));
+export function verifyReceiptFile(
+  path: string,
+  expectedSha256?: string,
+): ReceiptVerificationResult & { readonly sha256: string } {
+  if (expectedSha256 !== undefined && !/^[0-9a-f]{64}$/iu.test(expectedSha256)) {
+    throw new Error("Expected SHA-256 must contain 64 hexadecimal digits");
+  }
+  const contents = readFileSync(resolve(path));
+  const sha256 = receiptDigest(contents);
+  if (expectedSha256 !== undefined && sha256 !== expectedSha256.toLowerCase()) {
+    return { valid: false, checks: [], errors: ["Receipt file SHA-256 does not match the expected digest"], sha256 };
+  }
+  const result = verifyReceiptDocument(contents.toString("utf8"));
+  return {
+    ...result,
+    sha256,
+    checks: expectedSha256 === undefined ? result.checks : ["expected file SHA-256", ...result.checks],
+  };
 }

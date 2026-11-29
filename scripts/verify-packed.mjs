@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -123,6 +124,7 @@ try {
     runCommand(shim, ["--help"], { cwd: installDirectory, env: environment, timeoutMs: 30_000 }),
   );
   assert(help.stdout.includes("axiomgate receipt verify"), "help output omitted receipt verification");
+  assert(help.stdout.includes("[--sha256 <digest>]"), "help output omitted receipt digest verification");
   printResult("installed axiomgate --help", help);
 
   const doctor = requireSuccess(
@@ -181,6 +183,29 @@ try {
   );
   assert(validReceipt.stdout.includes("PASS") && validReceipt.stdout.includes("RECEIPT INTEGRITY"), "valid receipt did not pass");
   printResult("installed receipt verify (intact)", validReceipt);
+
+  const receiptDigest = createHash("sha256").update(readFileSync(copiedReceipt)).digest("hex");
+  const pinnedReceipt = requireSuccess(
+    "receipt verification with expected digest",
+    runCommand(shim, ["receipt", "verify", copiedReceipt, "--sha256", receiptDigest], {
+      cwd: installDirectory,
+      env: environment,
+      timeoutMs: 30_000,
+    }),
+  );
+  assert(pinnedReceipt.stdout.includes("expected file SHA-256"), "receipt digest check was not reported");
+  printResult("installed receipt verify (pinned digest)", pinnedReceipt);
+
+  const mismatchedReceipt = runCommand(shim, ["receipt", "verify", copiedReceipt, "--sha256", "0".repeat(64)], {
+    cwd: installDirectory,
+    env: environment,
+    timeoutMs: 30_000,
+  });
+  assert(
+    mismatchedReceipt.exitCode === 1 && mismatchedReceipt.stderr.includes("does not match the expected digest"),
+    "receipt verification accepted a mismatched digest",
+  );
+  printResult("installed receipt verify (mismatched digest)", mismatchedReceipt);
 
   const tamperedReceipt = join(installDirectory, "receipt-tampered.json");
   const tampered = JSON.parse(readFileSync(copiedReceipt, "utf8"));

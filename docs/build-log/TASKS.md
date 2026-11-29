@@ -71,7 +71,7 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
 
 - [~] Desktop (Electron/Tauri) app · full quota-scenario normalization (weekly/rolling/promo/team/multi-provider) · context-pressure and compaction management · model/provider transition safety and handoff packs · custom worktree/branch/port/process leases · general browser/e2e orchestration · console/network capture · maintainability engine · capability-discovery generalization · instruction-compilation NLP · non-Codex provider adapters · cross-provider portability proof · remaining 9 replay scenarios · MCP registry/gateway (ADR-004) · production deploy paths.
 
-## Post-event hardening (2026-11-07)
+## Post-event hardening
 
 - [x] H1 Local HTTP boundary and maintained verification (ADR-018): reject hostile
   Host/Origin, malformed URLs, unsafe methods and approval content types; preserve
@@ -80,3 +80,12 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
   Evidence: [HTTP hardening verification](../../evidence/public/http-boundary-verification.md),
   [successful Linux/Windows CI](https://github.com/MokiMeow/Axiomgate/actions/runs/42338722785).
+
+- [x] H2 Optional exact receipt digest. Print SHA-256 when writing or reviewing a
+  receipt. Verify a trusted expected digest against the same bytes used for
+  receipt verification. A mismatch must fail. JSON and Markdown receipts
+  remain compatible without the flag.
+  Windows verification passed on Node 26 with 376 tests and one optional live
+  skip. The fresh tarball accepted the matching digest and returned exit 1 for
+  a mismatch. [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
+  [packed CLI check](../../scripts/verify-packed.mjs).
