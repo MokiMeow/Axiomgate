@@ -136,7 +136,7 @@ export function generateReceipt(
   const approvalRecords = readApprovalRecords(missionDir);
   const actions = status.gate.permissionQuads.map((quad) => {
     const approvalRecord = approvalRecords.find(
-      (record) => record.request.rawCommandHash === quad.commandHash,
+      (record) => record.request.id === quad.actionRequestId && record.request.rawCommandHash === quad.commandHash,
     );
     return {
       request: approvalRecord?.request ?? null,

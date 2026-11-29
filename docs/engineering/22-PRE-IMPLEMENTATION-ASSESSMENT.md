@@ -2,6 +2,17 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H4. Receipt reference and permission consistency
+
+**Date:** 2026-11-29
+**Verdict:** Feasible within offline receipt verification.
+
+- AxiomGate's Evidence Gate turns mission checks and permission records into an offline Build Receipt. It follows mission compilation, runway planning, identity and authority checks, Codex execution, and verification through the existing published PatchPilot adapter.
+- The review branch at `483cf13` has a TypeScript core, CLI, local dashboard, file-backed mission storage, and a receipt verifier used by both the CLI and MCP. Prior Node 24 proof passed 377 tests with one optional skip. Current verification is pending.
+- A receipt summarizes independently addressable evidence and approval records. [SLSA verification summaries](https://slsa.dev/spec/v1.2/verification_summary) bind verification claims to specific inputs. AxiomGate can check internal links before presenting a receipt as consistent.
+- Check evidence and criterion IDs, restrict evidence to the receipt mission, check action and approval links, and recompute permission totals. Select approval records by request ID when writing receipts. Preserve the schema and existing CLI. Verify fixture compatibility and rejection of internally inconsistent receipts in the core and freshly packed CLI.
+- This task needs only the repository checkout and synthetic fixtures. No provider access, signing credentials, external publication, or production data is required.
+
 ## H3. Compare Build Receipts offline
 
 **Date:** 2026-11-29

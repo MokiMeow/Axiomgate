@@ -92,3 +92,16 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
 - Complexity and risk: one offline command with no new dependency or write path.
 - Demo effect: inspect how evidence moves a criterion from unknown to passing.
 - Decision reference: task H3.
+
+## Accepted: Check receipt permission and evidence references
+
+- Date: 2026-11-29.
+- Problem: an offline reader needs to verify that receipt totals and references
+  agree with the embedded records.
+- Proposed behavior: verify evidence identity, approval bindings, and permission totals.
+- Product layer: Evidence Gate.
+- Prior art: [SLSA verification summaries](https://slsa.dev/spec/v1.2/verification_summary).
+- Complexity and risk: no new schema or dependency. Inconsistent historical
+  receipts will fail the stronger offline verification.
+- Demo effect: the existing CLI identifies invalid references and totals.
+- Decision reference: task H4.

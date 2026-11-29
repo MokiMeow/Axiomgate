@@ -15,10 +15,6 @@ function readVerifiedReceipt(path: string, role: "Baseline" | "Candidate"): Buil
   if (!result.valid) {
     throw new Error(`${role} receipt failed verification: ${result.errors.join(", ")}`);
   }
-  if (new Set(receipt.criteria.map(({ id }) => id)).size !== receipt.criteria.length ||
-      new Set(receipt.contract.acceptanceCriteria.map(({ id }) => id)).size !== receipt.contract.acceptanceCriteria.length) {
-    throw new Error(`${role} receipt has duplicate criterion IDs`);
-  }
   return receipt;
 }
 

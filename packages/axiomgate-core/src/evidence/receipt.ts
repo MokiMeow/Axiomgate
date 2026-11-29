@@ -60,6 +60,16 @@ function aggregatePermission(
   return `${quads.filter((quad) => quad[field]).length}/${quads.length}`;
 }
 
+function summarizePermissions(actions: BuildReceipt["actions"]): BuildReceipt["permissionQuad"] {
+  const quads = actions.map(({ permissionQuad }) => permissionQuad);
+  return {
+    requested: aggregatePermission(quads, "requested"),
+    approved: aggregatePermission(quads, "approved"),
+    applied: aggregatePermission(quads, "applied"),
+    observed: aggregatePermission(quads, "observed"),
+  };
+}
+
 export function createBuildReceipt(
   input: CreateBuildReceiptInput,
 ): BuildReceipt {
@@ -77,12 +87,7 @@ export function createBuildReceipt(
     modelUsage: input.modelUsage,
     capacityLedger: input.capacityLedger,
     actions: input.actions,
-    permissionQuad: {
-      requested: aggregatePermission(input.gate.permissionQuads, "requested"),
-      approved: aggregatePermission(input.gate.permissionQuads, "approved"),
-      applied: aggregatePermission(input.gate.permissionQuads, "applied"),
-      observed: aggregatePermission(input.gate.permissionQuads, "observed"),
-    },
+    permissionQuad: summarizePermissions(input.actions),
     criteria: input.gate.criteria.map((criterion) => ({
       id: criterion.criterionId,
       verdict: criterion.verdict,
@@ -114,6 +119,47 @@ export interface ReceiptVerificationResult {
 
 function sameMembers(left: readonly string[], right: readonly string[]): boolean {
   return [...left].sort().join("\u0000") === [...right].sort().join("\u0000");
+}
+
+function verifyReceiptReferences(receipt: BuildReceipt): string[] {
+  const errors: string[] = [];
+  const hasDuplicates = (ids: readonly string[]) => new Set(ids).size !== ids.length;
+  if (hasDuplicates(receipt.evidenceRecords.map(({ record }) => record.id))) {
+    errors.push("Evidence IDs are duplicated");
+  }
+  if (receipt.evidenceRecords.some(({ record }) => record.missionId !== receipt.missionId)) {
+    errors.push("Evidence contains a different mission ID");
+  }
+  if (hasDuplicates(receipt.criteria.map(({ id }) => id)) ||
+      hasDuplicates(receipt.contract.acceptanceCriteria.map(({ id }) => id))) {
+    errors.push("Criterion IDs are duplicated");
+  }
+  const criterionIds = new Set(receipt.contract.acceptanceCriteria.map(({ id }) => id));
+  const waiverIds = receipt.waivers.map(({ criterionId }) => criterionId);
+  if (hasDuplicates(waiverIds) || waiverIds.some((id) => !criterionIds.has(id))) {
+    errors.push("Waivers must uniquely reference a criterion in the contract");
+  }
+  if (hasDuplicates(receipt.actions.map(({ permissionQuad }) => permissionQuad.commandHash))) {
+    errors.push("Permission records duplicate a command hash");
+  }
+  for (const [index, { request, approval, permissionQuad }] of receipt.actions.entries()) {
+    const boundRequest = request === null
+      ? permissionQuad.actionRequestId === undefined
+      : request.missionId === receipt.missionId &&
+        request.id === permissionQuad.actionRequestId &&
+        request.rawCommandHash === permissionQuad.commandHash &&
+        request.semanticAction === permissionQuad.semanticAction;
+    if (!boundRequest) errors.push(`Action record ${index + 1} has an inconsistent request reference`);
+    if (approval !== null && (
+      request === null || approval.actionRequestId !== request.id || approval.boundCommandHash !== request.rawCommandHash
+    )) {
+      errors.push(`Action record ${index + 1} has an inconsistent approval binding`);
+    }
+  }
+  if (stableStringify(receipt.permissionQuad) !== stableStringify(summarizePermissions(receipt.actions))) {
+    errors.push("Permission summary does not match the action records");
+  }
+  return errors;
 }
 
 export function verifyBuildReceipt(input: unknown): ReceiptVerificationResult {
@@ -175,6 +221,12 @@ export function verifyBuildReceipt(input: unknown): ReceiptVerificationResult {
   }
   if (!errors.some((error) => error.includes("cites") || error.includes("citation"))) {
     checks.push("criterion evidence citations");
+  }
+  const referenceErrors = verifyReceiptReferences(receipt);
+  if (referenceErrors.length === 0) {
+    checks.push("receipt references and permission totals");
+  } else {
+    errors.push(...referenceErrors);
   }
 
   const recomputed = completionGate(

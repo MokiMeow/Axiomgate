@@ -249,6 +249,17 @@ try {
   assert(invalidReceipt.status === "FAILED" && invalidReceipt.exitCode !== 0, "tampered receipt unexpectedly succeeded");
   assert(`${invalidReceipt.stdout}\n${invalidReceipt.stderr}`.includes("FAIL"), "tampered receipt did not report FAIL");
   printResult("installed receipt verify (tampered)", invalidReceipt);
+  const totalsReceipt = join(installDirectory, "receipt-invalid-totals.json");
+  const invalidTotals = JSON.parse(readFileSync(copiedReceipt, "utf8"));
+  invalidTotals.permissionQuad.applied = "9/9";
+  writeFileSync(totalsReceipt, JSON.stringify(invalidTotals), "utf8");
+  const invalidPermission = runCommand(shim, ["receipt", "verify", totalsReceipt], {
+    cwd: installDirectory,
+    env: environment,
+    timeoutMs: 30_000,
+  });
+  assert(invalidPermission.exitCode === 1 && invalidPermission.stderr.includes("Permission summary does not match the action records"), "receipt accepted inconsistent permission totals");
+  printResult("installed receipt verify (invalid permissions)", invalidPermission);
   const invalidComparison = runCommand(shim, ["receipt", "compare", copiedReceipt, tamperedReceipt], {
     cwd: installDirectory,
     env: environment,

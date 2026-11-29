@@ -31,7 +31,8 @@ shows changes to outcomes, revisions and criterion proof. Use `--json` for the
 before-and-after definitions, verdicts, waivers and exact evidence citations.
 
 Offline verification checks receipt consistency against the claims in each
-file. The comparison uses the mission and repository labels recorded in those
+file, including mission-scoped evidence, approval references and permission
+totals recomputed from action records. The comparison uses the mission and repository labels recorded in those
 files. Verify any independently supplied trusted SHA-256 before relying on a
 receipt from another party.
 

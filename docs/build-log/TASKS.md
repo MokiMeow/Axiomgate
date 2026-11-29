@@ -90,6 +90,13 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   a mismatch. [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
   [packed CLI check](../../scripts/verify-packed.mjs).
 
+- [x] H4 Verify receipt evidence and criterion identity, action and approval
+  references, and permission totals through the offline verifier.
+  On Node 24, 379 tests passed with one optional live skip. The freshly
+  packed CLI rejected a mismatched permission summary.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
+  [packed CLI check](../../scripts/verify-packed.mjs).
+
 - [x] H3 Compare two offline-verified Build Receipts. Reject unrelated pairs and
   report changes to outcomes, criterion definitions, verdicts, waivers and
   evidence citations. Expose a readable table and JSON.

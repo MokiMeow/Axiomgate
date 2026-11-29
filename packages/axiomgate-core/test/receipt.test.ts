@@ -222,6 +222,47 @@ describe("Build Receipt projection", () => {
 });
 
 describe("evidence chain and offline receipt verification", () => {
+  it("requires evidence IDs to be unique and scoped to the receipt mission", () => {
+    expect(verifyBuildReceipt(receipt([evidence(), evidence()]))).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining(["Evidence IDs are duplicated"]),
+    });
+    const unrelated = { ...evidence(), missionId: "another_mission" };
+    expect(verifyBuildReceipt(receipt([unrelated]))).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining(["Evidence contains a different mission ID"]),
+    });
+  });
+
+  it("checks embedded approval bindings and recomputes permission totals", () => {
+    const result = receipt();
+    result.permissionQuad = { requested: "1/1", approved: "0/1", applied: "0/1", observed: "0/1" };
+    result.actions.push({
+      request: {
+        id: "request_fixture", missionId: result.missionId, semanticAction: "pull_request.create", mechanism: "cli",
+        target: { type: "github", owner: "fixture", repo: "repo", verifiedOwnership: true },
+        identity: { githubLogin: "reviewer", source: "fixture" },
+        rawCommandHash: HASH_A, intentBoundaryRequired: "PUBLISH", risk: "high", rollback: "Close the PR",
+        decision: "AWAITING_APPROVAL", requestedAt: "2026-07-15T18:00:00.000Z", expiresAt: "2026-07-15T19:00:00.000Z",
+      },
+      approval: {
+        id: "approval_fixture", actionRequestId: "request_fixture", boundCommandHash: HASH_A, surface: "cli",
+        approver: "reviewer", singleUse: true, grantedAt: "2026-07-15T18:00:00.000Z", expiresAt: "2026-07-15T19:00:00.000Z", consumedAt: null,
+      },
+      permissionQuad: {
+        actionRequestId: "request_fixture", semanticAction: "pull_request.create", commandHash: HASH_A,
+        requested: true, approved: false, applied: false, observed: false, mismatch: false, reasons: [],
+      },
+    });
+    expect(verifyBuildReceipt(result).valid).toBe(true);
+    result.actions[0]!.approval!.boundCommandHash = HASH_B;
+    result.permissionQuad.applied = "1/1";
+    expect(verifyBuildReceipt(result)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining(["Action record 1 has an inconsistent approval binding", "Permission summary does not match the action records"]),
+    });
+  });
+
   it("compares verified JSON and Markdown receipts from the same mission", () => {
     const directory = mkdtempSync(join(tmpdir(), "axiomgate-receipt-compare-"));
     const baseline = join(directory, "baseline.json");
