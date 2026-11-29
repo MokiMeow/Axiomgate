@@ -36,6 +36,10 @@ totals recomputed from action records. The comparison uses the mission and repos
 files. Verify any independently supplied trusted SHA-256 before relying on a
 receipt from another party.
 
+For each criterion, only the latest attempt of a check on the receipt revision
+counts. Check identity includes its source and command. A historical receipt
+whose verdict conflicts with a later recorded attempt must be regenerated.
+
 ```sh
 node apps/cli/dist/index.js receipt compare before.json after.md --json
 ```

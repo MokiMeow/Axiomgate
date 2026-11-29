@@ -111,6 +111,15 @@ export function computeCriterionVerdict(
       record.criterionId === criterion.id &&
       record.freshForCommit === currentRevision,
   );
+  const latestChecks = new Map<string, Evidence>();
+  for (const record of matching) {
+    const key = JSON.stringify([record.source, record.command]);
+    const previous = latestChecks.get(key);
+    if (previous === undefined || Date.parse(record.capturedAt) >= Date.parse(previous.capturedAt)) {
+      latestChecks.set(key, record);
+    }
+  }
+  const attempts = [...latestChecks.values()];
   const evidenceIds: string[] = [];
   const missingEvidenceTypes: string[] = [];
   const reasons: string[] = [];
@@ -118,7 +127,7 @@ export function computeCriterionVerdict(
   const blockedTypes: string[] = [];
   const unknownTypes: string[] = [];
   for (const requiredType of criterion.evidenceTypes) {
-    const typed = matching.filter((record) =>
+    const typed = attempts.filter((record) =>
       normalizedEvidenceTypes(record).has(requiredType),
     );
     const successful = typed.find((record) => record.exitCode === 0);

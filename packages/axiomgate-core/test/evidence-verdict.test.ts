@@ -76,6 +76,24 @@ function evidence(overrides: Partial<Evidence> = {}): Evidence {
 }
 
 describe("computeCriterionVerdict", () => {
+  it("uses the latest captured attempt for a check even when records arrive out of order", () => {
+    const failed = evidence({ id: "ev_failed", capturedAt: "2026-07-15T18:10:00.000Z", exitCode: 1 });
+    expect(computeCriterionVerdict(criterion, [failed, evidence()], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "FAIL", evidenceIds: ["ev_failed"] });
+    const recovered = evidence({ id: "ev_recovered", capturedAt: "2026-07-15T18:20:00.000Z" });
+    expect(computeCriterionVerdict(criterion, [failed, recovered, evidence()], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "PASS", evidenceIds: ["ev_recovered"] });
+  });
+
+  it("uses the later record for timestamp ties and keeps independent check commands", () => {
+    const blocked = evidence({ id: "ev_blocked", exitCode: 124 });
+    expect(computeCriterionVerdict(criterion, [evidence(), blocked], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "BLOCKED", evidenceIds: ["ev_blocked"] });
+    const independent = evidence({ id: "ev_integration", command: "npm run test:integration" });
+    expect(computeCriterionVerdict(criterion, [evidence(), blocked, independent], "WORKTREE:abc123"))
+      .toMatchObject({ verdict: "PASS", evidenceIds: ["ev_integration"] });
+  });
+
   it("passes only when every required evidence type has fresh admissible success", () => {
     expect(
       computeCriterionVerdict(criterion, [evidence()], "WORKTREE:abc123"),

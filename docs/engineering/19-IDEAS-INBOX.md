@@ -105,3 +105,16 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
   receipts will fail the stronger offline verification.
 - Demo effect: the existing CLI identifies invalid references and totals.
 - Decision reference: task H4.
+
+## Accepted: Use the latest check attempt
+
+- Date: 2026-11-29.
+- Problem: a passing run can mask a newer failure of the same check.
+- Proposed behavior: only the latest attempt for a source and command counts
+  toward its criterion on the current revision.
+- Product layer: Evidence Gate.
+- Prior art: [GitHub check runs](https://docs.github.com/en/rest/checks/runs).
+- Complexity and risk: one change in evidence selection. Old receipts with
+  contradictions between their verdict and latest attempts may need regeneration.
+- Demo effect: mission status shows when a retry invalidates earlier proof.
+- Decision reference: task H5.

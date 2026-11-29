@@ -90,6 +90,12 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   a mismatch. [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md),
   [packed CLI check](../../scripts/verify-packed.mjs).
 
+- [x] H5 Use latest evidence per source and command in mission status and
+  offline receipt verification.
+  Node 24 passed 382 tests with one optional live skip. The packed CLI
+  passed the existing sample receipt and comparison checks.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
 - [x] H4 Verify receipt evidence and criterion identity, action and approval
   references, and permission totals through the offline verifier.
   On Node 24, 379 tests passed with one optional live skip. The freshly

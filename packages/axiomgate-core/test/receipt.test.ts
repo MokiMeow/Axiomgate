@@ -222,6 +222,16 @@ describe("Build Receipt projection", () => {
 });
 
 describe("evidence chain and offline receipt verification", () => {
+  it("rejects a passing receipt when a later attempt of the same check failed", () => {
+    const rerun = { ...evidence(), id: "ev_failed_rerun", exitCode: 1, capturedAt: "2026-07-15T18:03:00.000Z" };
+    const receiptWithRerun = receipt([evidence(), rerun]);
+    expect(receiptWithRerun.outcome).toBe("INCOMPLETE");
+    expect(verifyBuildReceipt(receiptWithRerun).valid).toBe(true);
+    receiptWithRerun.outcome = "COMPLETE";
+    receiptWithRerun.criteria[0]!.verdict = "PASS";
+    expect(verifyBuildReceipt(receiptWithRerun).valid).toBe(false);
+  });
+
   it("requires evidence IDs to be unique and scoped to the receipt mission", () => {
     expect(verifyBuildReceipt(receipt([evidence(), evidence()]))).toMatchObject({
       valid: false,

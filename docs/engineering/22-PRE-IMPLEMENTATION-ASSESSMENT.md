@@ -2,6 +2,26 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H5. Use the latest evidence attempt for each check
+
+**Date:** 2026-11-29
+**Verdict:** Feasible in the shared Evidence Gate.
+
+- The Evidence Gate consumes revision-bound outcomes after mission planning,
+  runway checks, authority checks, governed execution, and verification. The
+  Verification Engine's published PatchPilot adapter remains its dependency
+  scanner. The current review branch at `0f1aac0` has the shared TypeScript
+  verdict engine, file-backed status, CLI and offline receipt verifier.
+- [GitHub check runs](https://docs.github.com/en/rest/checks/runs) expose the
+  latest check result separately from its history. AxiomGate currently lets a
+  prior successful attempt satisfy a criterion after the same check fails.
+- Group revision-matching records by source and command. Select the latest
+  capture for each group, with receipt order as the timestamp tie breaker.
+  Preserve independent checks and current revision rules. Exercise failed
+  reruns, recovery, timestamp ties, and offline receipt validation.
+- Use the existing core, Vitest and packed CLI tests with synthetic fixtures.
+  No schema change, migration, cloud access or new dependency is needed.
+
 ## H4. Receipt reference and permission consistency
 
 **Date:** 2026-11-29
