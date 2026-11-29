@@ -29,6 +29,11 @@ Offline verification accepts the historical unbound format, which carries no
 revision claim. An independently recorded digest identifies the exact archived
 receipt used for review.
 
+Waiver writers serialize changes to the local waiver file. An interrupted
+write leaves the last published decisions readable. If the command reports a
+retained `waivers.json.lock`, confirm the original writer has stopped before
+clearing the lock and retrying.
+
 The CLI built from this repository prints a SHA-256 digest when writing or
 verifying a receipt. Pass a digest obtained through a trusted channel to confirm
 the exact JSON or Markdown bytes, including whitespace. Receipt verification

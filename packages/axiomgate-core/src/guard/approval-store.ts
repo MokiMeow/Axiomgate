@@ -1,21 +1,15 @@
-import { randomUUID } from "node:crypto";
 import {
-  closeSync,
   existsSync,
-  fsyncSync,
   mkdirSync,
-  openSync,
   readFileSync,
   readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import { IsoDateTimeSchema } from "../mission/index.js";
+import { publishJsonFile, withExclusiveFileLock } from "../runtime/local-state-file.js";
 import { ActionRequestSchema, type ActionRequest } from "./action-request.js";
 import {
   ApprovalSchema,
@@ -25,7 +19,6 @@ import {
 
 const DEFAULT_APPROVAL_TTL_MS = 15 * 60 * 1_000;
 const REQUEST_ID_PATTERN = /^act_[A-Za-z0-9_-]+$/u;
-const renameDelay = new Int32Array(new SharedArrayBuffer(4));
 
 export const ApprovalRequestRecordSchema = z.strictObject({
   request: ActionRequestSchema,
@@ -97,36 +90,7 @@ function writeRecord(
   requestId: string,
   record: ApprovalRequestRecord,
 ): void {
-  const destination = recordPath(missionDir, requestId);
-  const temporary = `${destination}.${randomUUID()}.tmp`;
-  const contents = `${JSON.stringify(ApprovalRequestRecordSchema.parse(record), null, 2)}\n`;
-  let created = false;
-  try {
-    const fd = openSync(temporary, "wx", 0o600);
-    created = true;
-    try {
-      writeFileSync(fd, contents, "utf8");
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    for (let delay = 4; ; delay *= 2) {
-      try {
-        renameSync(temporary, destination);
-        return;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (process.platform !== "win32" || delay > 32 ||
-            (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY")) throw error;
-        Atomics.wait(renameDelay, 0, 0, delay);
-      }
-    }
-  } catch (error) {
-    if (created) {
-      try { rmSync(temporary, { force: true }); } catch { /* Preserve the replacement error. */ }
-    }
-    throw error;
-  }
+  publishJsonFile(recordPath(missionDir, requestId), ApprovalRequestRecordSchema.parse(record));
 }
 
 function withRecordLock<T>(
@@ -137,16 +101,7 @@ function withRecordLock<T>(
   assertRequestId(requestId);
   mkdirSync(approvalsDirectory(missionDir), { recursive: true });
   const lockPath = join(approvalsDirectory(missionDir), `${requestId}.lock`);
-  let descriptor: number | undefined;
-  try {
-    descriptor = openSync(lockPath, "wx", 0o600);
-    return operation();
-  } finally {
-    if (descriptor !== undefined) {
-      closeSync(descriptor);
-      rmSync(lockPath, { force: true });
-    }
-  }
+  return withExclusiveFileLock(lockPath, operation);
 }
 
 function rejectionReason(error: unknown): string {

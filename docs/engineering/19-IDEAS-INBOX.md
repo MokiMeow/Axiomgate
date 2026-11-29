@@ -158,3 +158,13 @@ Do not implement an inbox idea until it is accepted and converted into a task wi
 - In the demo, editing the source makes a previously waived criterion request
   a new decision.
 - Task H8 records the decision.
+
+## Serialize local waiver publication
+
+- Accepted on 2026-11-29 for the Evidence Gate.
+- Concurrent waiver commands can lose a decision or leave a partially written
+  file. Apply the existing approval file lock and atomic replacement pattern.
+- The local schema stays compatible. A retained lock may require local review.
+  [Node filesystem flags](https://nodejs.org/docs/latest-v24.x/api/fs.html#file-system-flags).
+- Concurrent CLI invocations can record different criteria in the same file.
+- Task H9 records the decision.

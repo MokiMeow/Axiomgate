@@ -116,6 +116,12 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
   rejected a waiver after the next edit and verified the earlier receipt offline.
   [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
 
+- [x] H9 Serialize local waiver updates and publish complete records after a
+  successful flush. Verify concurrent decisions and recovery after a failed
+  publication. Node 24 passed 388 tests with one optional live skip. Two
+  independently launched installed commands retained both decisions.
+  [Assessment](../engineering/22-PRE-IMPLEMENTATION-ASSESSMENT.md).
+
 - [x] H4 Verify receipt evidence and criterion identity, action and approval
   references, and permission totals through the offline verifier.
   On Node 24, 379 tests passed with one optional live skip. The freshly

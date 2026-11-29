@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   assemblePermissionQuads,
@@ -21,6 +21,11 @@ import {
   type MissionContract,
   type Waiver,
 } from "../src/index.js";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, renameSync: vi.fn(actual.renameSync) };
+});
 
 const HASH = `sha256:${"a".repeat(64)}` as const;
 
@@ -252,6 +257,19 @@ describe("waiver persistence", () => {
 
       expect(readWaivers(created.missionDir)).toEqual([waiver]);
       expect(waiver.scope).toEqual({ revision: currentCommit(workspace), contractHash: created.contract.hash });
+      const waiverPath = join(created.missionDir, "waivers.json");
+      const saved = readFileSync(waiverPath, "utf8");
+      const nextDecision = {
+        criterionId, reason: "Reconsidered local scope", approver: "fixture-reviewer", riskAccepted: "Fixture risk",
+      };
+      vi.mocked(renameSync).mockImplementationOnce(() => { throw new Error("fixture publication failure"); });
+      expect(() => recordWaiver(workspace, "msn_waiver", nextDecision)).toThrow("fixture publication failure");
+      expect(readFileSync(waiverPath, "utf8")).toBe(saved);
+      writeFileSync(`${waiverPath}.lock`, "", "utf8");
+      expect(() => recordWaiver(workspace, "msn_waiver", nextDecision)).toThrow("Waiver store is busy");
+      expect(readWaivers(created.missionDir)).toEqual([waiver]);
+      rmSync(`${waiverPath}.lock`);
+      expect(recordWaiver(workspace, "msn_waiver", nextDecision).reason).toBe(nextDecision.reason);
       expect(() =>
         recordWaiver(workspace, "msn_waiver", {
           criterionId: "not-a-criterion",
@@ -261,6 +279,7 @@ describe("waiver persistence", () => {
         }),
       ).toThrow(/criterion/u);
     } finally {
+      vi.mocked(renameSync).mockReset();
       rmSync(workspace, { recursive: true, force: true });
     }
   });

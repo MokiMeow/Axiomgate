@@ -2,6 +2,20 @@
 
 This append-only record preserves the verified scope, authority, and repository reality observed before each major implementation or validation session. Later entries do not rewrite earlier facts.
 
+## H9. Serialize local waiver publication
+
+The waiver file is a shared local decision record. Independent commands can
+both read the previous file and replace each other's decisions. A direct write
+can also leave partial JSON after interruption. Reuse the approval store's
+exclusive file lock and staged replacement for waiver updates. Take a fresh
+snapshot under the lock and retry short writer contention. If another process
+retains the lock, return a busy result so the operator can preserve its work.
+
+The persisted JSON, approval behavior and local authority stay compatible.
+Verify two processes recording different criteria and a failed publication
+that leaves committed bytes intact. The Windows local lock is based on
+exclusive creation. [Node filesystem flags](https://nodejs.org/docs/latest-v24.x/api/fs.html#file-system-flags).
+
 ## H8. Bind live waivers to their reviewed scope
 
 The Evidence Gate applied saved waivers by criterion ID alone. A source or
