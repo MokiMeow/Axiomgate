@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
-  writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -19,6 +19,7 @@ import {
   toDisplayReasoningEffort,
 } from "../mission/index.js";
 import { missionDirectory } from "../runtime/mission-files.js";
+import { publishTextFile } from "../runtime/local-state-file.js";
 import { readVerificationFindings } from "../verification/findings-store.js";
 import type { BuildReceipt } from "./build-receipt.js";
 import {
@@ -180,22 +181,40 @@ function receiptDigest(contents: string | Buffer): string {
   return createHash("sha256").update(contents).digest("hex");
 }
 
+function publishReceiptArchive(archivePath: string, contents: string): void {
+  const existing = lstatSync(archivePath, { throwIfNoEntry: false });
+  if (existing === undefined) {
+    // Concurrent exports to this digest path publish the same bytes.
+    publishTextFile(archivePath, contents);
+    return;
+  }
+  if (!existing.isFile() || !readFileSync(archivePath).equals(Buffer.from(contents, "utf8"))) {
+    throw new Error("Existing receipt archive differs from the expected file bytes.");
+  }
+}
+
 export function writeMissionReceipt(
   projectPath: string,
   missionId: string,
   format: ReceiptFormat,
   options: GenerateReceiptOptions,
-): { readonly path: string; readonly receipt: BuildReceipt; readonly sha256: string } {
+): { readonly path: string; readonly archivePath: string; readonly receipt: BuildReceipt; readonly sha256: string } {
   const receipt = generateReceipt(projectPath, missionId, options);
-  const directory = join(resolve(projectPath), "evidence");
-  mkdirSync(directory, { recursive: true });
+  const workspace = resolve(projectPath);
+  const directory = join(workspace, "evidence");
+  const archiveDirectory = join(workspace, ".axiomgate", "receipts");
   const path = join(directory, `${missionId}-receipt.${format}`);
   const contents = format === "json"
     ? `${stableStringify(receipt)}\n`
     : renderReceiptMarkdown(receipt);
-  writeFileSync(path, contents, "utf8");
+  const sha256 = receiptDigest(contents);
+  const archivePath = join(archiveDirectory, `${sha256}.${format}`);
+  mkdirSync(archiveDirectory, { recursive: true });
+  publishReceiptArchive(archivePath, contents);
+  mkdirSync(directory, { recursive: true });
+  publishTextFile(path, contents);
   appendFileSync(
-    join(missionDirectory(resolve(projectPath), missionId), "events.jsonl"),
+    join(missionDirectory(workspace, missionId), "events.jsonl"),
     `${JSON.stringify({
       type: "proof.completed",
       ts: receipt.generatedAt,
@@ -204,11 +223,11 @@ export function writeMissionReceipt(
       criteriaCount: receipt.criteria.filter((criterion) => criterion.verdict === "PASS" || criterion.verdict === "WAIVED").length,
       chainHead: receipt.evidenceChainHead,
       message: `Build Receipt generated with ${receipt.outcome}`,
-      outputRef: path,
+      outputRef: archivePath,
     })}\n`,
     "utf8",
   );
-  return { path, receipt, sha256: receiptDigest(contents) };
+  return { path, archivePath, receipt, sha256 };
 }
 
 export function verifyReceiptFile(

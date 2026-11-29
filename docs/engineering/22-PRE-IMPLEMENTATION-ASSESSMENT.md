@@ -535,3 +535,21 @@ for modern scan classification and fall back to legacy command matching for
 older records. A later typed attempt supersedes an earlier one for the same
 criterion even if the launcher changes. Stored mission events are local
 operator state. A typed result does not establish receipt publisher identity.
+
+### H12 Archive exact receipt bytes
+
+Repeated receipt exports currently replace the file returned with the exact
+digest. An earlier digest can therefore appear broken even when no source
+evidence was edited. Preserve the latest output path and publish each exact
+document under its SHA-256 in the local, ignored AxiomGate state directory.
+Reuse the existing staged filesystem writer. Identical bytes may be reused,
+and different bytes at an existing archive path should stop publication.
+
+The CLI displays both paths and records the archive path in the evidence
+event. Use local Vitest and fresh tarball CLI checks to verify two versions and
+reject a mismatched archive. The mechanism uses only the project workspace
+and credentials are unnecessary. It requires no dependency, provider or
+receipt-format change. A local commit revert preserves existing archives.
+
+[OCI digest-based content references](https://github.com/opencontainers/image-spec/blob/v1.1.1/descriptor.md),
+[Node filesystem publication primitives](https://nodejs.org/docs/latest-v24.x/api/fs.html#fsrenamesyncoldpath-newpath).

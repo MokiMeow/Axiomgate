@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   appendFileSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -23,6 +24,7 @@ import {
   verifyBuildReceipt,
   verifyReceiptDocument,
   verifyReceiptFile,
+  writeMissionReceipt,
   type BuildReceipt,
   type Evidence,
   type IdentityReport,
@@ -217,6 +219,8 @@ describe("Build Receipt projection", () => {
       expect(verifyBuildReceipt(first).valid).toBe(true);
       expect(first.findings).toEqual([]);
       expect(JSON.stringify(first)).not.toContain("model said this is fine");
+      const before = writeMissionReceipt(workspace, created.contract.id, "json", options);
+      expect(before.receipt).toEqual(first);
 
       appendFileSync(join(created.missionDir, "events.jsonl"), `${JSON.stringify({
         ...stored[1], id: "ev_scan_rerun", capturedAt: "2026-07-15T18:01:00.000Z",
@@ -225,6 +229,30 @@ describe("Build Receipt projection", () => {
       const rerun = generateReceipt(workspace, created.contract.id, options);
       expect(rerun.outcome).toBe("COMPLETE");
       expect(verifyBuildReceipt(rerun).valid).toBe(true);
+
+      const after = writeMissionReceipt(workspace, created.contract.id, "json", options);
+      expect(after.path).toBe(before.path);
+      expect(after.archivePath).not.toBe(before.archivePath);
+      expect(verifyReceiptFile(before.archivePath, before.sha256)).toMatchObject({ valid: true });
+      expect(verifyReceiptFile(after.archivePath, after.sha256)).toMatchObject({ valid: true });
+      expect(verifyReceiptFile(after.path, after.sha256)).toMatchObject({ valid: true });
+      expect(compareReceiptFiles(before.archivePath, after.archivePath)).toMatchObject({
+        baseline: { outcome: "INCOMPLETE" },
+        candidate: { outcome: "COMPLETE" },
+      });
+      const markdown = writeMissionReceipt(workspace, created.contract.id, "md", options);
+      expect(markdown.archivePath).toMatch(/\.md$/u);
+      expect(verifyReceiptFile(markdown.archivePath, markdown.sha256)).toMatchObject({ valid: true });
+      expect(writeMissionReceipt(workspace, created.contract.id, "json", options).archivePath)
+        .toBe(after.archivePath);
+      expect(readFileSync(join(created.missionDir, "events.jsonl"), "utf8"))
+        .toContain(JSON.stringify({ outputRef: before.archivePath }).slice(1, -1));
+
+      writeFileSync(after.archivePath, "manually edited archived bytes", "utf8");
+      expect(() => writeMissionReceipt(workspace, created.contract.id, "json", options))
+        .toThrow("Existing receipt archive differs");
+      expect(readFileSync(after.archivePath, "utf8")).toBe("manually edited archived bytes");
+      expect(verifyReceiptFile(after.path, after.sha256)).toMatchObject({ valid: true });
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }

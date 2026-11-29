@@ -726,6 +726,7 @@ function runMissionReceipt(id: string | undefined): void {
   printCommandHeader("mission receipt", id);
   console.log(ui.rows([
     { key: "Receipt", value: result.path },
+    { key: "Archive", value: result.archivePath },
     { key: "SHA-256", value: result.sha256 },
     { key: "Outcome", value: verdict(result.receipt.outcome) },
     { key: "Evidence chain", value: result.receipt.evidenceChainHead },

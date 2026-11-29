@@ -189,3 +189,12 @@ and recover old findings from completed run records.
 This is a local storage change with a single shared reader. It keeps verified
 findings visible in demos that run both review modes. Risk centers on reading
 older missions correctly. Task H11 records the decision to proceed.
+
+## Preserve the exact bytes of each receipt export
+
+The latest receipt path can be overwritten by a second export, invalidating
+the digest saved from the first command. Keep the usual latest view and create
+an archive entry keyed by the SHA-256 of each exported document. This keeps
+older receipts available for offline verification and comparison without
+operator copies. Use the local staged writer and retain existing file formats.
+Task H12 records the decision to proceed.

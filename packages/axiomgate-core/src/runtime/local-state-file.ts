@@ -4,8 +4,11 @@ import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } fro
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
 export function publishJsonFile(destination: string, value: unknown): void {
+  publishTextFile(destination, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+export function publishTextFile(destination: string, contents: string): void {
   const temporary = `${destination}.${randomUUID()}.tmp`;
-  const contents = `${JSON.stringify(value, null, 2)}\n`;
   let created = false;
   try {
     const fd = openSync(temporary, "wx", 0o600);

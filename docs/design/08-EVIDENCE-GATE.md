@@ -120,6 +120,25 @@ Formats:
 - Markdown (core);
 - HTML (post-hackathon).
 
+### Retain a receipt for comparison
+
+`axiomgate mission receipt <id> --format json` prints the latest view, its local
+archive path and the SHA-256 of the exported bytes. The latest view stays at
+`evidence/<id>-receipt.json` and changes on the next export. The archive is stored
+under `.axiomgate/receipts/` by digest, so later exports preserve the earlier file.
+
+Save the printed archive path and digest together. Use them to check those exact
+bytes and compare two exports for the same mission and repository.
+
+```text
+axiomgate receipt verify <archive-path> --sha256 <digest>
+axiomgate receipt compare <earlier-archive> <later-archive>
+```
+
+The archive is local state and follows the project's retention practices.
+An exact digest verifies against a value the operator already trusts. It does
+not authenticate who produced the receipt.
+
 ## Integrity
 
 Receipts must derive from stored events and evidence. Consider optional signing after the core flow is stable.

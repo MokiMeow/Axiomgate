@@ -73,6 +73,11 @@ This board is authoritative. Where a phase file conflicts, this board wins. Dead
 
 ## Post-event hardening
 
+- [x] H12 Preserve exact receipt exports across repeated CLI invocations.
+  Node 24 gates passed 398 tests with one optional live skip. The installed
+  tarball verified both export digests and compared the earlier and later
+  archives after the latest view changed.
+
 - [x] H11 Preserve deterministic findings through advisory reviews and recover
   completed verification findings from older missions. Apply typed dependency
   verdicts across launcher names. On Node 24, 398 tests passed with one
